@@ -6,7 +6,7 @@ Read `docs/product-spec.md`, `docs/architecture.md`, and your issue in
 
 ## Coordination
 - The coordinator may delegate independent implementation and review tasks.
-- Use at most three implementation workers concurrently. Workers do not delegate.
+- Use at most six implementation workers concurrently. Workers do not delegate.
 - Implementation workers use separate worktrees provisioned by the orchestration tool.
 - Do not start the implementation swarm until the foundation is integrated into a commit.
 - The coordinator owns shared import/API contracts, migrations, dependency manifests,
