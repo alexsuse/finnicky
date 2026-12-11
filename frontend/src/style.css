@@ -37,6 +37,17 @@ th:last-child, td:last-child { text-align: right; white-space: nowrap; font-vari
 .history-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .history-breakdown-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 12px; flex-wrap: wrap; }
 .history-breakdown-header h2 { margin: 0; }
+.header-actions { display: flex; align-items: center; gap: 12px; }
+.logout-control { display: flex; align-items: center; gap: 10px; }
+.auth-card { max-width: 440px; margin: 32px auto; }
+.auth-card h1 { margin: 0 0 8px; }
+.auth-form { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
+.auth-notice { margin-top: 16px; }
+.auth-error { color: #9c2b23; font-size: 14px; margin: 0; }
+.auth-error-box { background: #fbeae8; border: 1px solid #e6b8b3; border-radius: 8px; padding: 12px 16px; color: #7a201a; font-size: 14px; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.auth-actions { display: flex; justify-content: flex-start; }
+.primary-button { background: #163f38; color: white; border-color: #163f38; }
+.primary-button:disabled, button:disabled { opacity: 0.6; cursor: not-allowed; }
 footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 @media (max-width: 680px) {
   main { padding: 18px; }

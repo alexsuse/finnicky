@@ -1,28 +1,23 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { LoginForm } from './features/auth/LoginForm';
+import { LogoutButton } from './features/auth/LogoutButton';
+import { SessionProvider, useSession } from './features/auth/SessionContext';
 import { HistoryView } from './features/history/HistoryView';
 import { MonthlyView } from './features/monthly/MonthlyView';
 import './style.css';
 
 const queryClient = new QueryClient();
 
-function App() {
+function AuthenticatedApp() {
   const [view, setView] = useState<'monthly' | 'history'>('monthly');
   const [month, setMonth] = useState('2026-12');
 
   return (
-    <main>
-      <header>
-        <div className="brand">
-          finnicky<span>Seu dinheiro, em perspectiva.</span>
-        </div>
-        <span className="badge">Demonstração</span>
-      </header>
-
+    <>
       <aside>
-        Dados fictícios · uso local · autenticação e importação de PDFs ainda não
-        implementadas.
+        Uso local · importação de PDFs e edição de lançamentos ainda não implementadas.
       </aside>
 
       <nav aria-label="Visualização">
@@ -72,6 +67,29 @@ function App() {
           }}
         />
       )}
+    </>
+  );
+}
+
+function App() {
+  const { status } = useSession();
+
+  return (
+    <main>
+      <header>
+        <div className="brand">
+          finnicky<span>Seu dinheiro, em perspectiva.</span>
+        </div>
+        {status === 'authenticated' && (
+          <div className="header-actions">
+            <LogoutButton />
+          </div>
+        )}
+      </header>
+
+      {status === 'loading' && <p role="status">Verificando sessão…</p>}
+      {status === 'unauthenticated' && <LoginForm />}
+      {status === 'authenticated' && <AuthenticatedApp />}
 
       <footer>Valores em reais. O mês corresponde ao vencimento da fatura.</footer>
     </main>
@@ -81,7 +99,9 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <SessionProvider>
+        <App />
+      </SessionProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
