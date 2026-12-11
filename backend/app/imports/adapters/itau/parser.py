@@ -114,6 +114,8 @@ def parse_itau_pdf_bytes(
 
     cards: list[DraftCard] = []
     card_index_by_identity: dict[tuple[str, str], int] = {}
+    domestic_spending: dict[str, int] = {}
+    subtotal_pages: dict[str, int] = {}
     current_card_key: str | None = None
     in_excluded_section = False
     in_international_section = False
@@ -126,6 +128,20 @@ def parse_itau_pdf_bytes(
         raw = line.text.strip()
         norm = _normalize(raw)
 
+        if any(marker in norm for marker in _EXCLUDED_SECTION_MARKERS):
+            in_excluded_section = True
+            in_international_section = False
+            continue
+
+        if any(marker in norm for marker in _CONTINUATION_MARKERS):
+            in_excluded_section = False
+            in_international_section = "internacionais" in norm
+            last_intl_tx_index = None
+            continue
+
+        if in_excluded_section:
+            continue
+
         if m := _DUE_DATE_RE.search(norm):
             due_date = datetime.strptime(m.group(1), "%d/%m/%Y").date()
         if m := _PREV_BALANCE_RE.search(norm):
@@ -136,16 +152,6 @@ def parse_itau_pdf_bytes(
             amount_due_centavos = _parse_brl_centavos(m.group(1))
         if m := _CURRENT_TOTAL_RE.search(norm):
             reported_current_total_centavos = _parse_brl_centavos(m.group(1))
-
-        if any(marker in norm for marker in _EXCLUDED_SECTION_MARKERS):
-            in_excluded_section = True
-            in_international_section = False
-            continue
-
-        if any(marker in norm for marker in _CONTINUATION_MARKERS):
-            in_excluded_section = False
-            in_international_section = "internacionais" in norm
-            continue
 
         if m := _CARD_HEADER_RE.match(raw):
             holder = m.group(1).strip()
@@ -162,18 +168,34 @@ def parse_itau_pdf_bytes(
                 )
                 card_index_by_identity[identity] = len(cards) - 1
             current_card_key = cards[card_index_by_identity[identity]].source_key
+            last_intl_tx_index = None
             continue
 
         if m := _CARD_SUBTOTAL_RE.search(norm):
-            last4 = m.group(1)
-            subtotal = _parse_brl_centavos(m.group(2))
-            for card in reversed(cards):
-                if card.last4 == last4:
-                    card.domestic_subtotal_centavos = subtotal
-                    break
-            continue
-
-        if in_excluded_section:
+            card = next((card for card in cards if card.source_key == current_card_key), None)
+            if card is None or card.last4 != m.group(1):
+                warnings.append(
+                    DraftWarning(
+                        code="unmatched_card_subtotal",
+                        message="Printed domestic subtotal has no matching card context",
+                        source_page=line.page_number,
+                    )
+                )
+            else:
+                subtotal = _parse_brl_centavos(m.group(2))
+                if (
+                    card.domestic_subtotal_centavos is not None
+                    and card.domestic_subtotal_centavos != subtotal
+                ):
+                    warnings.append(
+                        DraftWarning(
+                            code="reconciliation_mismatch",
+                            message="Conflicting printed domestic card subtotals",
+                            source_page=line.page_number,
+                        )
+                    )
+                card.domestic_subtotal_centavos = subtotal
+                subtotal_pages[card.source_key] = line.page_number
             continue
 
         if in_international_section and last_intl_tx_index is not None:
@@ -231,6 +253,8 @@ def parse_itau_pdf_bytes(
                 source_page=line.page_number,
             )
             transactions.append(tx)
+            if card_key is not None and not in_international_section:
+                domestic_spending[card_key] = domestic_spending.get(card_key, 0) + amount_centavos
             if in_international_section and kind == "purchase":
                 last_intl_tx_index = len(transactions) - 1
             else:
@@ -250,6 +274,21 @@ def parse_itau_pdf_bytes(
         raise ValueError("Missing statement due date")
     if amount_due_centavos is None:
         raise ValueError("Missing statement amount due")
+
+    for card in cards:
+        reported = card.domestic_subtotal_centavos
+        extracted = domestic_spending.get(card.source_key, 0)
+        if reported is not None and extracted != reported:
+            warnings.append(
+                DraftWarning(
+                    code="reconciliation_mismatch",
+                    message=(
+                        f"Extracted domestic card spending ({extracted}) differs from "
+                        f"printed subtotal ({reported})"
+                    ),
+                    source_page=subtotal_pages[card.source_key],
+                )
+            )
 
     spending_total = sum(t.amount_centavos for t in transactions)
     if (

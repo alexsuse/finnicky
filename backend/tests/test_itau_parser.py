@@ -4,6 +4,7 @@ import io
 from datetime import date
 from pathlib import Path
 
+import pytest
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
@@ -115,3 +116,29 @@ def test_unsupported_row_and_reconciliation_warnings() -> None:
     codes = {w.code for w in draft.warnings}
     assert "unsupported_row" in codes
     assert "reconciliation_mismatch" in codes
+
+
+@pytest.mark.parametrize(("subtotal", "warning_count"), [("100,00", 0), ("90,00", 1)])
+def test_reconcile_only_domestic_card_rows(subtotal: str, warning_count: int) -> None:
+    pdf_bytes = _build_synthetic_pdf(
+        [[(35, 800, [
+            "SYNTHETIC TEST DATA - CARD SUBTOTAL",
+            "Vencimento: 10/01/2027",
+            "Total da fatura: 125,00",
+            "Carla Teste (final 3003)",
+            "05/12 Compra Nacional 100,00",
+            f"Lancamentos no cartao (final 3003): {subtotal}",
+            "Lancamentos internacionais",
+            "06/12 Compra Internacional 25,00",
+            "Compras parceladas - proximas faturas",
+            "Carla Teste (final 3003)",
+            "07/12 Parcela Futura 2/3 50,00",
+        ])]]
+    )
+
+    draft = parse_itau_pdf_bytes(pdf_bytes, source_key="synthetic-card-subtotal.pdf")
+
+    assert [row.amount_centavos for row in draft.transactions] == [10000, 2500]
+    assert [warning.code for warning in draft.warnings] == [
+        "reconciliation_mismatch"
+    ] * warning_count
