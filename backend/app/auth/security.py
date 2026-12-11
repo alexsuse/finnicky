@@ -31,19 +31,19 @@ def validate_same_origin(request: Request) -> None:
     host_header = request.headers.get("host")
     if not host_header:
         raise HTTPException(400, "Missing Host header")
-    expected_host = _extract_host(host_header)
+    expected_origin = f"{request.url.scheme}://{host_header.lower()}"
 
     origin = request.headers.get("origin")
     if origin is not None:
         parsed = urlparse(origin)
-        if not parsed.netloc or _extract_host(parsed.netloc) != expected_host:
+        if f"{parsed.scheme}://{parsed.netloc.lower()}" != expected_origin:
             raise HTTPException(403, "Cross-origin request rejected")
         return
 
     referer = request.headers.get("referer")
     if referer is not None:
         parsed = urlparse(referer)
-        if not parsed.netloc or _extract_host(parsed.netloc) != expected_host:
+        if f"{parsed.scheme}://{parsed.netloc.lower()}" != expected_origin:
             raise HTTPException(403, "Cross-origin referer rejected")
 
 

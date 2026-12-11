@@ -162,7 +162,6 @@ def parse_itau_pdf_bytes(
                 )
                 card_index_by_identity[identity] = len(cards) - 1
             current_card_key = cards[card_index_by_identity[identity]].source_key
-            in_excluded_section = False
             continue
 
         if m := _CARD_SUBTOTAL_RE.search(norm):
