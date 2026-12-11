@@ -1,0 +1,103 @@
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
+
+from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory, MonthPoint
+from app.reporting.service import detail
+from app.storage.database import make_engine
+
+Month = Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+
+
+def create_app(engine=None):
+    app = FastAPI(
+        title="Finnicky synthetic demo",
+        version="0.1.0",
+        responses={
+            400: {"model": ErrorResponse},
+            404: {"model": ErrorResponse},
+            422: {"model": ErrorResponse},
+        },
+    )
+    database = engine if engine is not None else make_engine()
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_, exc):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {"code": str(exc.status_code), "message": str(exc.detail), "details": []}
+            },
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_, exc):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": "Invalid request",
+                    "details": [".".join(str(x) for x in err["loc"]) for err in exc.errors()],
+                }
+            },
+        )
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "mode": "synthetic-demo"}
+
+    @app.get("/api/months", response_model=MonthlyHistory)
+    def history(from_month: Month = "2026-10", to_month: Month = "2026-12"):
+        def ordinal(value):
+            year, month = map(int, value.split("-"))
+            return year * 12 + month - 1
+
+        start, end = ordinal(from_month), ordinal(to_month)
+        if start > end or end - start >= 120:
+            raise HTTPException(400, "Use an ordered range of at most 120 months")
+        points = []
+        with Session(database) as session:
+            for index in range(start, end + 1):
+                month = f"{index // 12:04}-{index % 12 + 1:02}"
+                result = detail(session, month)
+                points.append(
+                    MonthPoint(
+                        month=month,
+                        status="available" if result else "missing",
+                        spending_centavos=result.spending_centavos if result else None,
+                        statement_count=result.statement_count if result else 0,
+                        categories=result.categories if result else [],
+                        cardholders=result.cardholders if result else [],
+                    )
+                )
+        return MonthlyHistory(months=points)
+
+    @app.get("/api/months/{month}", response_model=MonthlyDetail)
+    def monthly(month: str, cardholder_id: str | None = None, category_id: str | None = None):
+        import re
+
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise HTTPException(422, "Invalid month; use YYYY-MM")
+        with Session(database) as session:
+            result = detail(session, month, cardholder_id, category_id)
+        if result is None:
+            raise HTTPException(404, "No accepted statement for this month")
+        return result
+
+    @app.get("/api/{unknown:path}", include_in_schema=False)
+    def unknown_api(unknown: str):
+        raise HTTPException(404, "Unknown API route")
+
+    frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    if frontend.is_dir():
+        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+    return app
+
+
+app = create_app()

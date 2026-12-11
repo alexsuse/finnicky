@@ -1,0 +1,13 @@
+{
+  "note": "Independent hand-calculated expectations; do not regenerate from reporting code.",
+  "history": {"2026-10": 10000, "2026-11": null, "2026-12": 41200},
+  "december": {
+    "transaction_count": 8,
+    "spending_centavos": 41200,
+    "statement_amount_due_centavos": 43200,
+    "cardholders": {"ana": 20000, "bruno": 20700, "unassigned": 500},
+    "categories": {"groceries": 8000, "transport": 6000, "shopping": 6000, "services": 20000, "tax": 700, "fees": 500}
+  },
+  "excluded_future_installments_centavos": 9900,
+  "excluded_financing_offer_centavos": 50000
+}

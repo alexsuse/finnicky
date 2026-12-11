@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "account": {"id": "demo-account", "institution": "synthetic-itau", "label": "Conta demonstrativa"},
+  "cardholders": [{"id": "ana", "display_name": "Ana Exemplo"}, {"id": "bruno", "display_name": "Bruno Exemplo"}],
+  "cards": [
+    {"id": "card-a", "account_id": "demo-account", "source_key": "synthetic-card-a", "last4": "1001", "holder_id": "ana"},
+    {"id": "card-b", "account_id": "demo-account", "source_key": "synthetic-card-b", "last4": "2002", "holder_id": "bruno"}
+  ],
+  "categories": [
+    {"id": "groceries", "name": "Mercado"}, {"id": "transport", "name": "Transporte"},
+    {"id": "shopping", "name": "Compras"}, {"id": "services", "name": "Serviços"},
+    {"id": "tax", "name": "IOF"}, {"id": "fees", "name": "Tarifas"},
+    {"id": "unassigned", "name": "Sem categoria"}
+  ],
+  "statements": [
+    {"id": "oct", "account_id": "demo-account", "source_key": "demo-2026-10", "due_date": "2026-10-05", "month": "2026-10", "amount_due_centavos": 10000, "previous_balance_centavos": 0, "payments_centavos": 0, "adjustments_centavos": 0, "status": "accepted"},
+    {"id": "dec", "account_id": "demo-account", "source_key": "demo-2026-12", "due_date": "2026-12-05", "month": "2026-12", "amount_due_centavos": 43200, "previous_balance_centavos": 10000, "payments_centavos": 8000, "adjustments_centavos": 0, "status": "accepted"},
+    {"id": "review", "account_id": "demo-account", "source_key": "demo-review", "due_date": "2026-11-05", "month": "2026-11", "amount_due_centavos": 99999, "previous_balance_centavos": 0, "payments_centavos": 0, "adjustments_centavos": 0, "status": "needs_review"}
+  ],
+  "transactions": [
+    {"id": "o1", "statement_id": "oct", "card_id": "card-a", "source_row_key": "p1:l:01", "raw_date": "20/09", "purchase_date": "2026-09-20", "description": "Mercado Exemplo", "amount_centavos": 8000, "kind": "purchase", "category_id": "groceries", "installment_current": null, "installment_total": null, "source_page": 1},
+    {"id": "o2", "statement_id": "oct", "card_id": "card-b", "source_row_key": "p1:r:01", "raw_date": "21/09", "purchase_date": "2026-09-21", "description": "Transporte Exemplo", "amount_centavos": 2000, "kind": "purchase", "category_id": "transport", "installment_current": null, "installment_total": null, "source_page": 1},
+    {"id": "d1", "statement_id": "dec", "card_id": "card-a", "source_row_key": "p1:l:01", "raw_date": "03/11", "purchase_date": "2026-11-03", "description": "Mercado Exemplo", "amount_centavos": 10000, "kind": "purchase", "category_id": "groceries", "installment_current": null, "installment_total": null, "source_page": 1},
+    {"id": "d2", "statement_id": "dec", "card_id": "card-a", "source_row_key": "p1:l:02", "raw_date": "04/11", "purchase_date": "2026-11-04", "description": "Transporte Exemplo", "amount_centavos": 6000, "kind": "purchase", "category_id": "transport", "installment_current": null, "installment_total": null, "source_page": 1},
+    {"id": "d3", "statement_id": "dec", "card_id": "card-a", "source_row_key": "p1:l:03", "raw_date": "01/10", "purchase_date": null, "description": "Loja Exemplo", "amount_centavos": 3000, "kind": "purchase", "category_id": "shopping", "installment_current": 2, "installment_total": 3, "source_page": 1},
+    {"id": "d4", "statement_id": "dec", "card_id": "card-a", "source_row_key": "p1:l:04", "raw_date": "01/10", "purchase_date": null, "description": "Loja Exemplo", "amount_centavos": 3000, "kind": "purchase", "category_id": "shopping", "installment_current": 2, "installment_total": 3, "source_page": 1},
+    {"id": "d5", "statement_id": "dec", "card_id": "card-a", "source_row_key": "p2:l:01", "raw_date": "10/11", "purchase_date": "2026-11-10", "description": "Estorno Mercado Exemplo", "amount_centavos": -2000, "kind": "refund", "category_id": "groceries", "installment_current": null, "installment_total": null, "source_page": 2},
+    {"id": "d6", "statement_id": "dec", "card_id": "card-b", "source_row_key": "p2:r:01", "raw_date": "12/11", "purchase_date": "2026-11-12", "description": "Servico Internacional Exemplo", "amount_centavos": 20000, "kind": "purchase", "category_id": "services", "installment_current": null, "installment_total": null, "source_page": 2},
+    {"id": "d7", "statement_id": "dec", "card_id": "card-b", "source_row_key": "p2:r:02", "raw_date": "12/11", "purchase_date": "2026-11-12", "description": "IOF internacional", "amount_centavos": 700, "kind": "iof", "category_id": "tax", "installment_current": null, "installment_total": null, "source_page": 2},
+    {"id": "d8", "statement_id": "dec", "card_id": null, "source_row_key": "p2:r:03", "raw_date": "28/11", "purchase_date": "2026-11-28", "description": "Tarifa da conta", "amount_centavos": 500, "kind": "fee", "category_id": "fees", "installment_current": null, "installment_total": null, "source_page": 2}
+  ]
+}

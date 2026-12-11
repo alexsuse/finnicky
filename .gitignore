@@ -15,3 +15,4 @@ data/
 !backend/tests/fixtures/synthetic/*.pdf
 playwright-report/
 test-results/
+*.tsbuildinfo

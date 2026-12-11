@@ -1,0 +1,315 @@
+{
+  "$defs": {
+    "DraftCard": {
+      "additionalProperties": false,
+      "properties": {
+        "source_key": {
+          "title": "Source Key",
+          "type": "string"
+        },
+        "last4": {
+          "pattern": "^\\d{4}$",
+          "title": "Last4",
+          "type": "string"
+        },
+        "printed_holder": {
+          "title": "Printed Holder",
+          "type": "string"
+        },
+        "domestic_subtotal_centavos": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Domestic Subtotal Centavos"
+        }
+      },
+      "required": [
+        "source_key",
+        "last4",
+        "printed_holder"
+      ],
+      "title": "DraftCard",
+      "type": "object"
+    },
+    "DraftTransaction": {
+      "additionalProperties": false,
+      "properties": {
+        "source_row_key": {
+          "title": "Source Row Key",
+          "type": "string"
+        },
+        "card_source_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card Source Key"
+        },
+        "raw_date": {
+          "title": "Raw Date",
+          "type": "string"
+        },
+        "purchase_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purchase Date"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "amount_centavos": {
+          "title": "Amount Centavos",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "purchase",
+            "fee",
+            "iof",
+            "refund"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "installment_current": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Installment Current"
+        },
+        "installment_total": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Installment Total"
+        },
+        "source_page": {
+          "minimum": 1,
+          "title": "Source Page",
+          "type": "integer"
+        },
+        "bank_category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bank Category"
+        },
+        "original_currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Currency"
+        },
+        "original_amount_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Amount Text"
+        },
+        "conversion_rate_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversion Rate Text"
+        }
+      },
+      "required": [
+        "source_row_key",
+        "raw_date",
+        "description",
+        "amount_centavos",
+        "kind",
+        "source_page"
+      ],
+      "title": "DraftTransaction",
+      "type": "object"
+    },
+    "DraftWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "source_page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Page"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "DraftWarning",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "source_key": {
+      "title": "Source Key",
+      "type": "string"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "account_source_key": {
+      "title": "Account Source Key",
+      "type": "string"
+    },
+    "due_date": {
+      "format": "date",
+      "title": "Due Date",
+      "type": "string"
+    },
+    "amount_due_centavos": {
+      "title": "Amount Due Centavos",
+      "type": "integer"
+    },
+    "previous_balance_centavos": {
+      "default": 0,
+      "title": "Previous Balance Centavos",
+      "type": "integer"
+    },
+    "payments_centavos": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Payments Centavos",
+      "type": "integer"
+    },
+    "adjustments_centavos": {
+      "default": 0,
+      "title": "Adjustments Centavos",
+      "type": "integer"
+    },
+    "adjustment_explanation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adjustment Explanation"
+    },
+    "cards": {
+      "items": {
+        "$ref": "#/$defs/DraftCard"
+      },
+      "title": "Cards",
+      "type": "array"
+    },
+    "transactions": {
+      "items": {
+        "$ref": "#/$defs/DraftTransaction"
+      },
+      "title": "Transactions",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/DraftWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "source",
+    "source_key",
+    "content_sha256",
+    "account_source_key",
+    "due_date",
+    "amount_due_centavos",
+    "cards",
+    "transactions"
+  ],
+  "title": "BillImportDraft",
+  "type": "object"
+}
