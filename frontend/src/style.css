@@ -30,11 +30,20 @@ th, td { padding: 14px 12px; border-bottom: 1px solid #edf0ea; }
 th:last-child, td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .credit { color: #167048; }
 .chart { height: 270px; width: 100%; }
-.text-button { border: 0; padding: 4px; color: #176b58; }
+.text-button { border: 0; padding: 4px 8px; color: #176b58; background: transparent; }
+.text-button[aria-pressed=true] { background: #163f38; color: white; }
+.filter-actions { display: flex; align-items: flex-end; }
+.muted, .missing-label { color: #60726b; font-size: 14px; }
+.history-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.history-breakdown-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 12px; flex-wrap: wrap; }
+.history-breakdown-header h2 { margin: 0; }
 footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 @media (max-width: 680px) {
   main { padding: 18px; }
+  header { flex-wrap: wrap; gap: 12px; }
+  nav { flex-wrap: wrap; }
   .summary, .breakdowns { grid-template-columns: 1fr; gap: 0; }
-  .title { align-items: flex-start; flex-direction: column; gap: 0; }
+  .title { align-items: flex-start; flex-direction: column; gap: 12px; }
   section { padding: 18px; }
+  table { min-width: 560px; }
 }
