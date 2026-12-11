@@ -265,7 +265,7 @@ def parse_itau_pdf_bytes(
             warnings.append(
                 DraftWarning(
                     code="unsupported_row",
-                    message=f"Unparsed dated row: {raw}",
+                    message="A dated row could not be parsed; compare with the original PDF",
                     source_page=line.page_number,
                 )
             )

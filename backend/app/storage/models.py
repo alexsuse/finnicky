@@ -38,6 +38,7 @@ class Card(Base):
     source_key: Mapped[str]
     last4: Mapped[str] = mapped_column(String(4))
     holder_id: Mapped[str | None] = mapped_column(ForeignKey("cardholders.id"))
+    printed_holder: Mapped[str | None] = mapped_column(default=None)
 
 
 class Category(Base):
@@ -63,6 +64,9 @@ class Statement(Base):
     payments_centavos: Mapped[int] = mapped_column(Integer)
     adjustments_centavos: Mapped[int] = mapped_column(Integer)
     status: Mapped[str]
+    source: Mapped[str | None] = mapped_column(default=None)
+    adjustment_explanation: Mapped[str | None] = mapped_column(default=None)
+    card_subtotals_json: Mapped[str | None] = mapped_column(default=None)
 
 
 class Transaction(Base):
@@ -93,6 +97,72 @@ class Transaction(Base):
     installment_current: Mapped[int | None]
     installment_total: Mapped[int | None]
     source_page: Mapped[int]
+    bank_category: Mapped[str | None] = mapped_column(default=None)
+    original_currency: Mapped[str | None] = mapped_column(String(3), default=None)
+    original_amount_text: Mapped[str | None] = mapped_column(default=None)
+    original_amount_centavos: Mapped[int | None] = mapped_column(Integer, default=None)
+    conversion_rate_text: Mapped[str | None] = mapped_column(default=None)
+
+
+class CategoryOverride(Base):
+    __tablename__ = "category_overrides"
+    transaction_id: Mapped[str] = mapped_column(
+        ForeignKey("transactions.id"), primary_key=True
+    )
+    category_id: Mapped[str] = mapped_column(ForeignKey("categories.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ImportRun(Base):
+    __tablename__ = "import_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'completed', 'failed', 'interrupted')"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str]
+    error_message: Mapped[str | None] = mapped_column(default=None)
+
+
+class SourceDocument(Base):
+    __tablename__ = "source_documents"
+    __table_args__ = (
+        CheckConstraint("status IN ('accepted', 'needs_review', 'failed')"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("import_runs.id"), index=True)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    archive_key: Mapped[str] = mapped_column(unique=True)
+    original_filename: Mapped[str]
+    file_size_bytes: Mapped[int] = mapped_column(Integer)
+    adapter_version: Mapped[str]
+    status: Mapped[str]
+    warnings_json: Mapped[str]
+    statement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("statements.id"), index=True, default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ImportRunFile(Base):
+    __tablename__ = "import_run_files"
+    __table_args__ = (
+        CheckConstraint("status IN ('accepted', 'needs_review', 'duplicate', 'failed')"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("import_runs.id"), index=True)
+    source_document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("source_documents.id"), index=True, default=None
+    )
+    statement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("statements.id"), index=True, default=None
+    )
+    filename: Mapped[str]
+    sha256: Mapped[str | None] = mapped_column(String(64), default=None)
+    status: Mapped[str]
+    warnings_json: Mapped[str]
+    message: Mapped[str | None] = mapped_column(default=None)
 
 
 class OwnerCredential(Base):

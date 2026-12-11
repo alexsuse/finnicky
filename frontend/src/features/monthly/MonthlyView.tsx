@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get, type MonthlyDetail } from '../../api/client';
+import type { components } from '../../api/schema';
 import { BreakdownList } from '../../components/BreakdownList';
 import { money } from '../../components/format';
+import { AssignmentSelect } from './AssignmentSelect';
+import { CatalogForm } from './CatalogForm';
 
 interface MonthlyViewProps {
   month: string;
@@ -11,6 +14,14 @@ interface MonthlyViewProps {
 export function MonthlyView({ month }: MonthlyViewProps) {
   const [holder, setHolder] = useState('');
   const [category, setCategory] = useState('');
+  const categories = useQuery({
+    queryKey: ['categories'],
+    queryFn: () => get<components['schemas']['CategoriesResponse']>('/api/categories'),
+  });
+  const cardholders = useQuery({
+    queryKey: ['cardholders'],
+    queryFn: () => get<components['schemas']['CardholdersResponse']>('/api/cardholders'),
+  });
 
   const base = useQuery({
     queryKey: ['month', month],
@@ -108,6 +119,10 @@ export function MonthlyView({ month }: MonthlyViewProps) {
 
       <section aria-label="Lançamentos">
         <h2>Lançamentos</h2>
+        <CatalogForm />
+        {(categories.isError || cardholders.isError) && (
+          <p role="alert">Não foi possível carregar as opções de edição.</p>
+        )}
         {data.transactions.length === 0 ? (
           <p className="muted">Nenhum lançamento corresponde aos filtros.</p>
         ) : (
@@ -135,12 +150,29 @@ export function MonthlyView({ month }: MonthlyViewProps) {
                       )}
                     </td>
                     <td>
-                      {row.cardholder}
+                      {row.card_id && cardholders.data ? (
+                        <AssignmentSelect label={`Titular do cartão final ${row.card_last4}`}
+                          value={row.cardholder_id ?? ''}
+                          choices={[
+                            { id: '', label: 'Sem titular' },
+                            ...cardholders.data.cardholders.map((person) => ({
+                              id: person.id, label: person.display_name,
+                            })),
+                          ]}
+                          path={`/api/cards/${row.card_id}/cardholder`} field="holder_id" />
+                      ) : row.cardholder}
                       <small>
                         {row.card_last4 ? `Final ${row.card_last4}` : 'Sem cartão atribuído'}
                       </small>
                     </td>
-                    <td>{row.category}</td>
+                    <td>{categories.data ? (
+                      <AssignmentSelect label={`Categoria de ${row.description}`}
+                        value={row.category_id}
+                        choices={categories.data.categories.map((item) => ({
+                          id: item.id, label: item.name,
+                        }))}
+                        path={`/api/transactions/${row.id}/category`} field="category_id" />
+                    ) : row.category}</td>
                     <td className={row.amount_centavos < 0 ? 'credit' : ''}>
                       {money(row.amount_centavos)}
                     </td>

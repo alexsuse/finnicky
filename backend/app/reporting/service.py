@@ -7,6 +7,35 @@ from app.api.schemas import Breakdown, MonthlyDetail, TransactionView
 from app.storage.models import Card, Cardholder, Category, Statement, Transaction
 
 
+def to_transaction_view(
+    row: Transaction,
+    card: Card | None,
+    person: Cardholder | None,
+    cat: Category,
+) -> TransactionView:
+    """Build a TransactionView from joined ORM rows."""
+    person_id, person_name = (
+        (person.id, person.display_name) if person else (None, "Sem titular")
+    )
+    return TransactionView(
+        id=row.id,
+        statement_id=row.statement_id,
+        raw_date=row.raw_date,
+        purchase_date=row.purchase_date,
+        description=row.description,
+        amount_centavos=row.amount_centavos,
+        kind=row.kind,
+        category_id=cat.id,
+        category=cat.name,
+        card_id=card.id if card else None,
+        card_last4=card.last4 if card else None,
+        cardholder_id=person_id,
+        cardholder=person_name,
+        installment_current=row.installment_current,
+        installment_total=row.installment_total,
+    )
+
+
 def detail(
     session: Session, month: str, holder: str | None = None, category: str | None = None
 ) -> MonthlyDetail | None:
@@ -33,30 +62,10 @@ def detail(
     categories = defaultdict(int)
     holders = defaultdict(int)
     for row, card, person, cat in session.execute(query):
-        person_id, person_name = (
-            (person.id, person.display_name) if person else (None, "Sem titular")
-        )
-        transactions.append(
-            TransactionView(
-                id=row.id,
-                statement_id=row.statement_id,
-                raw_date=row.raw_date,
-                purchase_date=row.purchase_date,
-                description=row.description,
-                amount_centavos=row.amount_centavos,
-                kind=row.kind,
-                category_id=cat.id,
-                category=cat.name,
-                card_id=card.id if card else None,
-                card_last4=card.last4 if card else None,
-                cardholder_id=person_id,
-                cardholder=person_name,
-                installment_current=row.installment_current,
-                installment_total=row.installment_total,
-            )
-        )
+        view = to_transaction_view(row, card, person, cat)
+        transactions.append(view)
         categories[(cat.id, cat.name)] += row.amount_centavos
-        holders[(person_id, person_name)] += row.amount_centavos
+        holders[(view.cardholder_id, view.cardholder)] += row.amount_centavos
 
     def breakdown(values):
         return [

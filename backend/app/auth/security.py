@@ -1,5 +1,6 @@
 import hmac
 from collections.abc import Generator
+from os import getenv
 from urllib.parse import urlparse
 
 from fastapi import Depends, HTTPException, Request
@@ -22,7 +23,9 @@ def _extract_host(host_header: str) -> str:
 def validate_host(request: Request) -> None:
     """Reject requests with unexpected Host headers."""
     host_header = request.headers.get("host")
-    if not host_header or _extract_host(host_header) not in ALLOWED_HOSTS:
+    private_host = getenv("FINNICKY_PRIVATE_HOST", "").strip().lower()
+    host = _extract_host(host_header or "")
+    if not host or (host not in ALLOWED_HOSTS and host != private_host):
         raise HTTPException(400, "Invalid Host header")
 
 

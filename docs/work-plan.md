@@ -1,19 +1,19 @@
 # Work plan and coordinator ledger
 
-Foundation changes are local until explicitly recorded with a commit. No workers have
-been launched. Implementation starts after foundation review/integration.
+The foundation and first implementation batch are integrated. The remaining issues
+were handled in order in the coordinator checkout.
 
 | ID | Issue | Depends on | Owner/scope | State |
 | --- | --- | --- | --- | --- |
-| FND-01 | Spec, contracts, fixtures, runnable demo | — | Coordinator/shared foundation | In progress |
-| AUTH-01 | Owner setup, sessions, CSRF, access enforcement | FND-01 | Security worker; auth/API + coordinated migration | Blocked: foundation |
-| ING-01 | Itaú layout parser to BillImportDraft | FND-01 | Ingestion worker; imports/adapters + synthetic PDF tests | Blocked: foundation |
-| UI-01 | Monthly/history UX and responsive states | FND-01 | UI worker; frontend/features/components | Blocked: foundation |
-| ING-02 | Safe folder scanner, archive, import persistence | AUTH-01, ING-01 | Ingestion worker + coordinator schema | Blocked: prerequisites |
-| DATA-01 | Categories, overrides, cardholder mapping | AUTH-01 | Data worker; finance/storage + coordinated API | Blocked: prerequisites |
-| UI-02 | Login/import review/editing flows | ING-02, DATA-01 | UI worker | Blocked: prerequisites |
-| OPS-01 | Backup/restore, same-origin deployment | AUTH-01, ING-02 | Operations worker | Blocked: prerequisites |
-| E2E-01 | Integrated security/financial acceptance | UI-02, OPS-01 | Coordinator + focused independent review | Blocked: prerequisites |
+| FND-01 | Spec, contracts, fixtures, runnable demo | — | Shared foundation | Verified on synthetic fixtures |
+| AUTH-01 | Owner setup, sessions, CSRF, access enforcement | FND-01 | Auth/API | Verified locally |
+| ING-01 | Itaú layout parser to BillImportDraft | FND-01 | Adapter | Synthetic coverage verified; private sample pending |
+| UI-01 | Monthly/history UX and responsive states | FND-01 | Monthly and history views | Integrated |
+| ING-02 | Safe folder scanner, archive, import persistence | AUTH-01, ING-01 | Import service and migration | Integrated |
+| DATA-01 | Categories, overrides, cardholder mapping | AUTH-01 | Finance API and storage | Integrated |
+| UI-02 | Login/import review/editing flows | ING-02, DATA-01 | Browser views | Integrated |
+| OPS-01 | Backup/restore, same-origin deployment | AUTH-01, ING-02 | Operations | Local restore verified; private HTTPS deployment pending |
+| E2E-01 | Integrated security/financial acceptance | UI-02, OPS-01 | Coordinator | Synthetic browser acceptance |
 
 ## Issue acceptance and bounded runs
 
@@ -68,5 +68,18 @@ and malformed PDFs cannot become accepted data. Independent review focuses on au
 financial invariants. Fix findings and record final integrated check results.
 
 ## Handoff / evidence ledger
-FND-01: base `9777ee5`; coordinator; checks pending. No delegated runs or PRs yet.
-Track subsequent issue base/head, worker link, review, commands/results, and limitations here.
+- Foundation `528f637`; first integrated batch and contract sync `e896c53`.
+- Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
+  `4e781ba` and `147d646`.
+- Remaining integration starts at `147d646`. The import and finance migration
+  extends the existing schema without replacing the demo tables. Different PDFs
+  for the same account and due date require review. Cards without a stable
+  printed identifier are statement scoped, with explicit holder mapping.
+- Follow-up validation uses privately held sample PDFs and a configured private
+  HTTPS proxy. No private data or deployment is part of synthetic acceptance.
+- Integrated checks passed: `python -m uv run python -m pytest -q` (30 tests) and
+  `python -m uv run ruff check .` from `backend`; `pnpm typecheck`, `pnpm build`,
+  and `pnpm exec playwright test` (1 browser test) from `frontend`. Regenerated
+  the Python API artifacts with `scripts/export_contracts.py` and the frontend types
+  with `pnpm generate:api`. Vite reported a large bundle warning, and Starlette
+  emitted a TestClient dependency deprecation warning.

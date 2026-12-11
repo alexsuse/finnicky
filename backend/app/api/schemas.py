@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ErrorDetail(BaseModel):
@@ -62,3 +62,37 @@ class MonthPoint(BaseModel):
 class MonthlyHistory(BaseModel):
     currency: Literal["BRL"] = "BRL"
     months: list[MonthPoint]
+
+
+class CategoryUpdateRequest(BaseModel):
+    category_id: str = Field(min_length=1)
+
+
+class CardholderUpdateRequest(BaseModel):
+    holder_id: str | None
+
+
+class CardView(BaseModel):
+    id: str
+    account_id: str
+    last4: str
+    holder_id: str | None
+    cardholder: str
+
+
+class CategoryView(BaseModel):
+    id: str
+    name: str
+
+
+class CategoriesResponse(BaseModel):
+    categories: list[CategoryView]
+
+
+class CardholderView(BaseModel):
+    id: str
+    display_name: str
+
+
+class CardholdersResponse(BaseModel):
+    cardholders: list[CardholderView]

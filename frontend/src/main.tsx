@@ -5,21 +5,22 @@ import { LoginForm } from './features/auth/LoginForm';
 import { LogoutButton } from './features/auth/LogoutButton';
 import { SessionProvider, useSession } from './features/auth/SessionContext';
 import { HistoryView } from './features/history/HistoryView';
+import { ImportView } from './features/imports/ImportView';
 import { MonthlyView } from './features/monthly/MonthlyView';
 import './style.css';
 
 const queryClient = new QueryClient();
 
 function AuthenticatedApp() {
-  const [view, setView] = useState<'monthly' | 'history'>('monthly');
+  const [view, setView] = useState<'monthly' | 'history' | 'imports'>('monthly');
   const [month, setMonth] = useState('2026-12');
+  function openMonth(value: string) {
+    setMonth(value);
+    setView('monthly');
+  }
 
   return (
     <>
-      <aside>
-        Uso local · importação de PDFs e edição de lançamentos ainda não implementadas.
-      </aside>
-
       <nav aria-label="Visualização">
         <button
           type="button"
@@ -35,11 +36,16 @@ function AuthenticatedApp() {
         >
           Histórico mensal
         </button>
+        <button type="button" aria-pressed={view === 'imports'} onClick={() => setView('imports')}>
+          Importar faturas
+        </button>
       </nav>
 
       <div className="title">
         <h1>
-          {view === 'monthly' ? 'Seu mês em detalhe' : 'Uma visão ao longo do tempo'}
+          {view === 'monthly' && 'Seu mês em detalhe'}
+          {view === 'history' && 'Uma visão ao longo do tempo'}
+          {view === 'imports' && 'Importar faturas'}
         </h1>
         {view === 'monthly' && (
           <label>
@@ -53,19 +59,14 @@ function AuthenticatedApp() {
         )}
       </div>
 
-      {view === 'monthly' ? (
+      {view === 'imports' ? <ImportView openMonth={openMonth} /> : view === 'monthly' ? (
         month ? (
           <MonthlyView key={month} month={month} />
         ) : (
           <p role="status">Selecione um mês.</p>
         )
       ) : (
-        <HistoryView
-          openMonth={(value) => {
-            setMonth(value);
-            setView('monthly');
-          }}
-        />
+        <HistoryView openMonth={openMonth} />
       )}
     </>
   );

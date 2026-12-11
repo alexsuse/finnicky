@@ -1,4 +1,6 @@
+from os import getenv
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -8,16 +10,30 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app.api.auth import router as auth_router
+from app.api.finance import router as finance_router
+from app.api.imports import router as imports_router
 from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory, MonthPoint
 from app.auth.rate_limit import LoginRateLimiter
 from app.auth.security import require_session
 from app.reporting.service import detail
-from app.storage.database import make_engine
+from app.storage.database import DEMO_PATH, make_engine
 
 Month = Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 
 
-def create_app(engine=None):
+def create_app(engine=None, *, import_config=None):
+    inbox, archive, account = (
+        getenv("FINNICKY_INBOX"), getenv("FINNICKY_ARCHIVE"), getenv("FINNICKY_IMPORT_ACCOUNT")
+    )
+    if import_config is None and any((inbox, archive, account)):
+        database_path = getenv("FINNICKY_DATABASE")
+        if not all((database_path, inbox, archive, account)):
+            raise RuntimeError("Configure inbox, archive, account, and database together")
+        if Path(database_path).resolve() == DEMO_PATH.resolve():
+            raise RuntimeError("Import mode requires a dedicated database")
+        if Path(inbox).resolve() == Path(archive).resolve():
+            raise RuntimeError("Inbox and archive must use separate directories")
+        import_config = (Path(inbox), Path(archive), account)
     app = FastAPI(
         title="Finnicky synthetic demo",
         version="0.1.0",
@@ -30,7 +46,11 @@ def create_app(engine=None):
     database = engine if engine is not None else make_engine()
     app.state.database = database
     app.state.rate_limiter = LoginRateLimiter()
+    app.state.import_config = import_config
+    app.state.scan_lock = Lock()
     app.include_router(auth_router)
+    app.include_router(imports_router)
+    app.include_router(finance_router)
 
     @app.exception_handler(HTTPException)
     async def http_error(_, exc):
@@ -56,7 +76,7 @@ def create_app(engine=None):
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "mode": "synthetic-demo"}
+        return {"status": "ok", "mode": "import" if import_config else "synthetic-demo"}
 
     @app.get("/api/months", response_model=MonthlyHistory, dependencies=[Depends(require_session)])
     def history(from_month: Month = "2026-10", to_month: Month = "2026-12"):

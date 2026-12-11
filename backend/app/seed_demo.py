@@ -39,4 +39,4 @@ def seed(engine):
 
 if __name__ == "__main__":
     seed(make_engine())
-    print("Synthetic demo loaded. Local use only; authentication is not implemented.")
+    print("Synthetic demo loaded. Use the owner setup command before signing in.")

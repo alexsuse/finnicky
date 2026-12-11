@@ -21,15 +21,11 @@ finnicky.internal {
 }
 ```
 
-Before using this with real data, the coordinator must configure backend Host and
-Origin validation for the private DNS name and make the backend recognize the proxy's
-HTTPS scheme **only from that trusted proxy**. Login currently sets `Secure` on the
-session cookie when the request scheme is HTTPS; an unconfigured reverse proxy can
-therefore issue a cookie without `Secure`. Verify the browser receives `Secure`,
-`HttpOnly`, and `SameSite=Lax` on the session cookie. Do not rely on frontend route
-guards for access control. The current app uses a fixed synthetic demo database and
-is not ready for production data until the import and deployment integration gates
-are complete.
+Set `FINNICKY_PRIVATE_HOST=finnicky.internal` and preserve the original Host header.
+Start Uvicorn with `--proxy-headers --forwarded-allow-ips 127.0.0.1` when Caddy
+connects from that address. Keep the backend port reachable only by the local proxy.
+Verify that login sends a cookie with `Secure`, `HttpOnly`, and `SameSite=Lax` from
+the private HTTPS origin.
 
 ## Startup and upgrade
 
@@ -39,6 +35,21 @@ Run `uv run alembic upgrade head` before starting `uv run uvicorn app.main:app
 --host 127.0.0.1 --port 8000`. Set up the owner password with `uv run python
 -m app.auth.cli` before browser access; do not put passwords in process arguments
 or logs.
+
+For imports, set `FINNICKY_DATABASE` to a dedicated SQLite file before running
+migrations and owner setup. Set `FINNICKY_INBOX` and `FINNICKY_ARCHIVE` to separate,
+private directories and `FINNICKY_IMPORT_ACCOUNT` to a stable local identifier for
+the one Itaú account represented by the inbox. Run one Uvicorn process. Add PDFs to
+the inbox, sign in, and select **Importar faturas**. The scanner leaves inbox files
+in place. Move processed files out to make room if the inbox reaches 100 PDFs.
+
+Without import settings, the app uses the synthetic demo path by default. Load the
+demo only with the explicit `uv run python -m app.seed_demo` command. Give real data its
+own database, archive, and owner credential. Review any PDFs flagged by the importer
+before relying on totals. A different PDF for the same account and due date stays
+out of reports and leaves the earlier version and any edits intact. Imported cards
+start without assigned holders and are scoped to the statement when the PDF has no
+stable card identifier.
 
 For an upgrade, stop the application and any import process, create and verify a
 backup, deploy the locked backend and built frontend, run migrations, then restart.
@@ -71,3 +82,9 @@ the service to restored data. Keep a second backup copy in a separate protected
 location. Store the passphrase in a password manager with a recovery copy accessible
 to the owner; losing it makes the backup unrecoverable. Test a clean restore after
 each backup procedure change and periodically thereafter.
+
+## Synthetic browser acceptance
+
+From `frontend`, run `pnpm exec playwright install chromium` once, then
+`pnpm build` and `pnpm exec playwright test`. The test starts a loopback server
+with a temporary database, test credential, and repository-owned synthetic PDF.
