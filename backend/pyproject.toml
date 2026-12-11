@@ -9,6 +9,7 @@ dependencies = [
     "alembic>=1.14,<2",
     "pdfplumber>=0.11.11",
     "argon2-cffi>=25.1.0",
+    "cryptography>=44,<52",
 ]
 
 [dependency-groups]
