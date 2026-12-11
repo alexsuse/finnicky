@@ -1,0 +1,68 @@
+# MVP product specification
+
+Status: coordinator baseline, 2026-12-11. Working decisions are recorded in
+`decisions.md`; changes must update contracts, fixtures, and acceptance criteria.
+
+## Outcome
+One owner imports Itaú credit-card PDF bills from a folder on the server and uses
+a browser to understand spending for a selected bill month and across months.
+The interface uses Brazilian currency/date conventions and works on narrow screens.
+
+## Monthly semantics
+- A statement belongs to the calendar month of its due date. Store the actual
+  due date and any printed period separately. Never derive the month from the filename.
+- Report spending as purchases + fees + IOF - refunds, in integer BRL centavos.
+- Show statement amount due separately. It can differ from spending because of
+  prior balances, payments, and other statement adjustments.
+- Installments contribute only the amount charged on this bill. Future commitments
+  are preserved as separate source information, not counted in monthly spending.
+- International spending uses the billed BRL amount. Retain original currency and
+  printed conversion information for provenance; do not recompute settled BRL values.
+- Incomplete/ambiguous imports are visible in the import queue, excluded from reports.
+- A missing month is missing, not zero. Multiple accepted statements in a month are
+  aggregated, with source statements available in detail.
+
+## Monthly detail
+Show monthly spending, statement amounts due, category and cardholder breakdowns,
+and transactions (printed purchase date, merchant, signed amount, category, card,
+cardholder, installment notation). Filter by category and cardholder. Label filtered
+spending distinctly from the unfiltered statement amount due. Support category edits
+and explicit card-to-person assignment; unknown assignments remain visible.
+
+Acceptance: totals agree with fixture expectations; refunds reduce spending; IOF
+appears separately; changing category moves a transaction between breakdowns without
+changing spending. Filters affect transaction rows and spending breakdowns consistently.
+
+## Monthly history
+Choose an inclusive month range and see spending by month, category, and cardholder.
+Open any imported month in detail. Missing months have null totals and a missing state.
+Acceptance: history totals match unfiltered detail and never hide gaps as zeroes.
+
+## Import workflow
+Owner configures a backend folder, selects Scan folder, and reviews file-level results.
+The server scans PDF files in that configured folder; the browser cannot submit arbitrary
+server paths. Process sequentially. Provide accepted, needs-review, failed, and duplicate
+outcomes. Identify unsupported layouts and unparsed candidate rows. Original files remain
+in private storage. No automatic publication of partially parsed bills.
+
+Exact duplicate files do not create records twice. A different file for an existing
+statement enters a replacement/review flow; MVP may reject it with a clear explanation
+rather than automatically merging it. Equal merchant/date/amount rows within a bill
+must not be collapsed. Manual categorization must survive harmless reimports.
+
+## Authentication and operations
+One owner password; no registration. Backend sessions, logout, expiry, CSRF defense,
+and login rate limiting. Local disk database and original-file archive. Encrypted
+backup and documented restoration. Cross-device access requires private networking
+and HTTPS. Frontend supports unauthenticated, loading, empty, failure, and review states.
+
+## Out of scope
+Bank accounts, Open Finance connectors, OCR, LLM parsing, budgets, forecasting,
+automatic merchant enrichment, multi-user authorization, automatic scheduled scans,
+public internet deployment, and automated resolution of revised bills.
+
+## Foundation versus finished MVP
+The foundation implements a synthetic-only read path, executable schemas, a database
+migration, fixtures, and two browser views. It does not claim to implement authentication,
+PDF parsing, scanning, correction controls, or production deployment. Those are tracked
+issues with explicit gates before real data is allowed.
