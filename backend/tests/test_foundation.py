@@ -6,7 +6,9 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
 
+from app.auth.cli import set_owner_password
 from app.imports.contracts import DraftTransaction
 from app.main import create_app
 from app.seed_demo import seed
@@ -22,12 +24,21 @@ def database(tmp_path):
     config.attributes["engine"] = engine
     command.upgrade(config, "head")
     seed(engine)
+    with Session(engine) as db:
+        set_owner_password(db, "synthetic-test-passphrase")
     yield engine
     engine.dispose()
 
 
-def test_history_detail_and_independent_totals(database):
-    client = TestClient(create_app(database))
+@pytest.fixture
+def client(database):
+    c = TestClient(create_app(database))
+    resp = c.post("/api/auth/login", json={"password": "synthetic-test-passphrase"})
+    assert resp.status_code == 200
+    return c
+
+
+def test_history_detail_and_independent_totals(client):
     history = client.get("/api/months").json()["months"]
     assert {p["month"]: p["spending_centavos"] for p in history} == EXPECTED["history"]
     assert history[1]["status"] == "missing"
@@ -47,8 +58,7 @@ def test_history_detail_and_independent_totals(database):
     )
 
 
-def test_filters_keep_statement_amount_separate(database):
-    client = TestClient(create_app(database))
+def test_filters_keep_statement_amount_separate(client):
     for holder, amount in EXPECTED["december"]["cardholders"].items():
         result = client.get("/api/months/2026-12", params={"cardholder_id": holder}).json()
         assert result["spending_centavos"] == amount
@@ -80,8 +90,8 @@ def test_reseed_refuses_overwrite_and_fk_enforced(database):
         ("/api/not-a-route", 404),
     ],
 )
-def test_error_contract(database, url, status):
-    response = TestClient(create_app(database)).get(url)
+def test_error_contract(client, url, status):
+    response = client.get(url)
     assert response.status_code == status
     assert set(response.json()["error"]) == {"code", "message", "details"}
 
