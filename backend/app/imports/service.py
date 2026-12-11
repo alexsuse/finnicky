@@ -402,7 +402,7 @@ def run_inbox_scan(
                             statement_id=existing_doc.statement_id,
                             filename=entry.name,
                             sha256=sha256,
-                            status="duplicate",
+                            status="failed" if existing_doc.status == "failed" else "duplicate",
                             warnings_json=existing_doc.warnings_json,
                             message="Exact duplicate of already imported document",
                         )
@@ -465,6 +465,7 @@ def run_inbox_scan(
                             created_at=datetime.now(UTC),
                         )
                     )
+                    session.flush()
                     session.add(
                         ImportRunFile(
                             id=str(uuid4()),

@@ -52,13 +52,15 @@ def _group_words_into_lines(
     return result
 
 
-def extract_reading_order_lines(page: Any, page_number: int) -> list[PageLine]:
+def extract_reading_order_lines(
+    page: Any, page_number: int, *, split_fraction: float = 0.5
+) -> list[PageLine]:
     """Extract lines from a pdfplumber page in two-column reading order."""
     words = page.extract_words(keep_blank_chars=False, use_text_flow=False) or []
     if not words:
         return []
 
-    split_x = float(page.width) * 0.5
+    split_x = float(page.width) * split_fraction
     left_words = [w for w in words if float(w["x0"]) < split_x]
     right_words = [w for w in words if float(w["x0"]) >= split_x]
 

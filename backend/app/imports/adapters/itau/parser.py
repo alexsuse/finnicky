@@ -26,10 +26,17 @@ _AMOUNT_DUE_RE = re.compile(r"total\s+da\s+fatura\s*:\s*(-?\d[\d.]*,\d{2})", re.
 _CURRENT_TOTAL_RE = re.compile(
     r"total\s+lancamentos\s+atuais\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE
 )
+_COMPACT_AMOUNT_RE = re.compile(r"(-?\d[\d.]*,\d{2})$")
+_COMPACT_SUMMARY_LABELS = (
+    "totaldafaturaanterior",
+    "pagamentoefetuado",
+    "lancamentosatuais",
+    "totaldestafatura",
+)
 
-_CARD_HEADER_RE = re.compile(r"^(.+?)\s*\(\s*final\s+(\d{4})\s*\)$", re.IGNORECASE)
+_CARD_HEADER_RE = re.compile(r"^(.+?)\s*\(\s*final\s*(\d{4})\s*\)$", re.IGNORECASE)
 _CARD_SUBTOTAL_RE = re.compile(
-    r"lancamentos\s+no\s+cartao\s*\(\s*final\s+(\d{4})\s*\)\s*:\s*(-?\d[\d.]*,\d{2})",
+    r"lancamentos\s*no\s*cartao\s*\(\s*final\s*(\d{4})\s*\)\s*:?\s*(-?\d[\d.]*,\d{2})",
     re.IGNORECASE,
 )
 
@@ -40,7 +47,8 @@ _CONV_RATE_RE = re.compile(
     r"dolar\s+de\s+conversao\s*:\s*(.+)$", re.IGNORECASE
 )
 _IOF_RE = re.compile(
-    r"(?:repasse\s+de\s+iof|iof)\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE
+    r"^(?:repasse\s*de\s*iof|iof)\s*(?:em\s*r\$)?\s*:?\s*(-?\d[\d.]*,\d{2})$",
+    re.IGNORECASE,
 )
 
 _TX_ROW_RE = re.compile(
@@ -49,14 +57,15 @@ _TX_ROW_RE = re.compile(
 _INSTALLMENT_SUFFIX_RE = re.compile(r"^(.+?)\s+(\d{2})/(\d{2})$")
 
 _EXCLUDED_SECTION_MARKERS = (
-    "compras parceladas - proximas faturas",
-    "simulacao de financiamento",
-    "parcelamento de fatura",
+    "comprasparceladas-proximasfaturas",
+    "simulacaodefinanciamento",
+    "parcelamentodefatura",
 )
 
 _CONTINUATION_MARKERS = (
-    "lancamentos: continuacao",
-    "lancamentos internacionais",
+    "lancamentos:continuacao",
+    "lancamentos:comprasesaques",
+    "lancamentosinternacionais",
 )
 
 
@@ -69,6 +78,25 @@ def _normalize(text: str) -> str:
 def _parse_brl_centavos(value_text: str) -> int:
     cleaned = value_text.strip().replace(".", "").replace(",", "")
     return int(cleaned)
+
+
+def _compact_summary(lines: list[PageLine]) -> dict[str, int]:
+    """Read the alternate Itaú summary only when all four known labels appear together."""
+    for column in (0, 1):
+        amounts: dict[str, int] = {}
+        for line in lines:
+            if line.page_number != 1 or line.column != column:
+                continue
+            compact = _normalize(line.text).replace(" ", "").lstrip("+=•")
+            if compact.startswith("llancamentosatuais"):
+                compact = compact[1:]
+            label = next((key for key in _COMPACT_SUMMARY_LABELS if compact.startswith(key)), None)
+            amount = _COMPACT_AMOUNT_RE.search(compact)
+            if label is not None and amount is not None:
+                amounts[label] = _parse_brl_centavos(amount[1])
+        if set(amounts) == set(_COMPACT_SUMMARY_LABELS):
+            return amounts
+    return {}
 
 
 def _parse_optional_full_date(raw_date: str) -> date | None:
@@ -102,15 +130,26 @@ def parse_itau_pdf_bytes(
     """Parse Itaú PDF bytes into a validated BillImportDraft."""
     content_sha256 = hashlib.sha256(data).hexdigest()
     lines: list[PageLine] = []
+    compact_summary: dict[str, int] = {}
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for idx, page in enumerate(pdf.pages, start=1):
-            lines.extend(extract_reading_order_lines(page, idx))
+            # In the compact-summary layout, the later pages have a wide left margin.
+            split_fraction = 0.60 if compact_summary else 0.5
+            page_lines = extract_reading_order_lines(page, idx, split_fraction=split_fraction)
+            if idx == 1:
+                compact_summary = _compact_summary(page_lines)
+            lines.extend(page_lines)
 
     due_date: date | None = None
     amount_due_centavos: int | None = None
     previous_balance_centavos = 0
     payments_centavos = 0
     reported_current_total_centavos: int | None = None
+    if compact_summary:
+        previous_balance_centavos = compact_summary["totaldafaturaanterior"]
+        payments_centavos = abs(compact_summary["pagamentoefetuado"])
+        reported_current_total_centavos = compact_summary["lancamentosatuais"]
+        amount_due_centavos = compact_summary["totaldestafatura"]
 
     cards: list[DraftCard] = []
     card_index_by_identity: dict[tuple[str, str], int] = {}
@@ -127,16 +166,19 @@ def parse_itau_pdf_bytes(
     for row_idx, line in enumerate(lines):
         raw = line.text.strip()
         norm = _normalize(raw)
+        compact = norm.replace(" ", "")
 
-        if any(marker in norm for marker in _EXCLUDED_SECTION_MARKERS):
+        if any(marker in compact for marker in _EXCLUDED_SECTION_MARKERS):
             in_excluded_section = True
             in_international_section = False
             continue
 
-        if any(marker in norm for marker in _CONTINUATION_MARKERS):
+        if any(marker in compact for marker in _CONTINUATION_MARKERS):
+            continues_internationally = "internacionais" in compact
+            if not (in_international_section and continues_internationally):
+                last_intl_tx_index = None
             in_excluded_section = False
-            in_international_section = "internacionais" in norm
-            last_intl_tx_index = None
+            in_international_section = continues_internationally
             continue
 
         if in_excluded_section:

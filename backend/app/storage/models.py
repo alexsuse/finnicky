@@ -9,6 +9,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -39,6 +40,7 @@ class Card(Base):
     last4: Mapped[str] = mapped_column(String(4))
     holder_id: Mapped[str | None] = mapped_column(ForeignKey("cardholders.id"))
     printed_holder: Mapped[str | None] = mapped_column(default=None)
+    is_virtual: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class Category(Base):

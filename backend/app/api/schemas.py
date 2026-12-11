@@ -32,6 +32,8 @@ class TransactionView(BaseModel):
     category: str
     card_id: str | None
     card_last4: str | None
+    card_printed_holder: str | None
+    card_is_virtual: bool
     cardholder_id: str | None
     cardholder: str
     installment_current: int | None
@@ -47,6 +49,7 @@ class MonthlyDetail(BaseModel):
     filters_applied: bool
     categories: list[Breakdown]
     cardholders: list[Breakdown]
+    cards: list[Breakdown]
     transactions: list[TransactionView]
 
 
@@ -57,6 +60,7 @@ class MonthPoint(BaseModel):
     statement_count: int
     categories: list[Breakdown]
     cardholders: list[Breakdown]
+    cards: list[Breakdown]
 
 
 class MonthlyHistory(BaseModel):
@@ -70,6 +74,8 @@ class CategoryUpdateRequest(BaseModel):
 
 class CardholderUpdateRequest(BaseModel):
     holder_id: str | None
+    is_virtual: bool = False
+    printed_holder_card_id: str | None = None
 
 
 class CardView(BaseModel):
@@ -78,6 +84,7 @@ class CardView(BaseModel):
     last4: str
     holder_id: str | None
     cardholder: str
+    is_virtual: bool
 
 
 class CategoryView(BaseModel):

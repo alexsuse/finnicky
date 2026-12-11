@@ -134,7 +134,7 @@ export function HistoryView({ openMonth }: HistoryViewProps) {
               </div>
               <div className="breakdowns">
                 <BreakdownList title="Por categoria" items={activePoint.categories} />
-                <BreakdownList title="Por titular" items={activePoint.cardholders} />
+                <BreakdownList title="Por cartão" items={activePoint.cards} />
               </div>
             </>
           )}

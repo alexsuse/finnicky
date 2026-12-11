@@ -100,6 +100,7 @@ def create_app(engine=None, *, import_config=None):
                         statement_count=result.statement_count if result else 0,
                         categories=result.categories if result else [],
                         cardholders=result.cardholders if result else [],
+                        cards=result.cards if result else [],
                     )
                 )
         return MonthlyHistory(months=points)
@@ -109,13 +110,16 @@ def create_app(engine=None, *, import_config=None):
         response_model=MonthlyDetail,
         dependencies=[Depends(require_session)],
     )
-    def monthly(month: str, cardholder_id: str | None = None, category_id: str | None = None):
+    def monthly(
+        month: str, cardholder_id: str | None = None, category_id: str | None = None,
+        card_id: str | None = None,
+    ):
         import re
 
         if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
             raise HTTPException(422, "Invalid month; use YYYY-MM")
         with Session(database) as session:
-            result = detail(session, month, cardholder_id, category_id)
+            result = detail(session, month, cardholder_id, category_id, card_id=card_id)
         if result is None:
             raise HTTPException(404, "No accepted statement for this month")
         return result

@@ -29,6 +29,8 @@ def to_transaction_view(
         category=cat.name,
         card_id=card.id if card else None,
         card_last4=card.last4 if card else None,
+        card_printed_holder=card.printed_holder if card else None,
+        card_is_virtual=card.is_virtual if card else False,
         cardholder_id=person_id,
         cardholder=person_name,
         installment_current=row.installment_current,
@@ -37,7 +39,8 @@ def to_transaction_view(
 
 
 def detail(
-    session: Session, month: str, holder: str | None = None, category: str | None = None
+    session: Session, month: str, holder: str | None = None, category: str | None = None,
+    *, card_id: str | None = None,
 ) -> MonthlyDetail | None:
     statements = session.scalars(
         select(Statement).where(Statement.month == month, Statement.status == "accepted")
@@ -58,14 +61,29 @@ def detail(
         )
     if category is not None:
         query = query.where(Category.id == category)
+    if card_id is not None:
+        query = query.where(
+            Transaction.card_id.is_(None) if card_id == "unassigned"
+            else Transaction.card_id == card_id
+        )
     transactions = []
     categories = defaultdict(int)
     holders = defaultdict(int)
+    cards = defaultdict(int)
     for row, card, person, cat in session.execute(query):
         view = to_transaction_view(row, card, person, cat)
         transactions.append(view)
         categories[(cat.id, cat.name)] += row.amount_centavos
         holders[(view.cardholder_id, view.cardholder)] += row.amount_centavos
+        label = "Sem cartão"
+        if card is not None:
+            label = f"Final {card.last4}"
+            printed_or_assigned = "Cartão virtual" if card.is_virtual else (
+                person.display_name if person else card.printed_holder
+            )
+            if printed_or_assigned:
+                label = f"{label} · {printed_or_assigned}"
+        cards[(view.card_id, label)] += row.amount_centavos
 
     def breakdown(values):
         return [
@@ -78,8 +96,9 @@ def detail(
         statement_count=len(statements),
         statement_amount_due_centavos=sum(s.amount_due_centavos for s in statements),
         spending_centavos=sum(t.amount_centavos for t in transactions),
-        filters_applied=holder is not None or category is not None,
+        filters_applied=any(value is not None for value in (holder, category, card_id)),
         categories=breakdown(categories),
         cardholders=breakdown(holders),
+        cards=breakdown(cards),
         transactions=transactions,
     )

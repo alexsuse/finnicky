@@ -12,12 +12,19 @@ import './style.css';
 const queryClient = new QueryClient();
 
 function AuthenticatedApp() {
-  const [view, setView] = useState<'monthly' | 'history' | 'imports'>('monthly');
+  const [view, setView] = useState<'monthly' | 'cards' | 'history' | 'imports'>('monthly');
   const [month, setMonth] = useState('2026-12');
+  const [card, setCard] = useState('');
   function openMonth(value: string) {
     setMonth(value);
     setView('monthly');
   }
+  function openCard(id: string) {
+    setCard(id);
+    setView('cards');
+  }
+
+  const monthlyView = view === 'monthly' || view === 'cards';
 
   return (
     <>
@@ -28,6 +35,9 @@ function AuthenticatedApp() {
           onClick={() => setView('monthly')}
         >
           Mês em detalhe
+        </button>
+        <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>
+          Cartões
         </button>
         <button
           type="button"
@@ -44,24 +54,29 @@ function AuthenticatedApp() {
       <div className="title">
         <h1>
           {view === 'monthly' && 'Seu mês em detalhe'}
+          {view === 'cards' && 'Detalhe por cartão'}
           {view === 'history' && 'Uma visão ao longo do tempo'}
           {view === 'imports' && 'Importar faturas'}
         </h1>
-        {view === 'monthly' && (
+        {monthlyView && (
           <label>
             Mês de vencimento
             <input
               type="month"
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={(e) => {
+                setMonth(e.target.value);
+                setCard('');
+              }}
             />
           </label>
         )}
       </div>
 
-      {view === 'imports' ? <ImportView openMonth={openMonth} /> : view === 'monthly' ? (
+      {view === 'imports' ? <ImportView openMonth={openMonth} /> : monthlyView ? (
         month ? (
-          <MonthlyView key={month} month={month} />
+          <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
+            cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
         ) : (
           <p role="status">Selecione um mês.</p>
         )

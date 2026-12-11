@@ -5,12 +5,14 @@ interface BreakdownListProps {
   title: string;
   items: Breakdown[];
   emptyMessage?: string;
+  onSelect?: (id: string) => void;
 }
 
 export function BreakdownList({
   title,
   items,
   emptyMessage = 'Nenhum dado disponível.',
+  onSelect,
 }: BreakdownListProps) {
   return (
     <section aria-label={title}>
@@ -18,12 +20,17 @@ export function BreakdownList({
       {items.length === 0 ? (
         <p className="muted">{emptyMessage}</p>
       ) : (
-        items.map((item) => (
-          <div className="amount-row" key={item.id ?? 'unassigned'}>
-            <span>{item.label}</span>
-            <b>{money(item.amount_centavos)}</b>
-          </div>
-        ))
+        items.map((item) => {
+          const id = item.id;
+          return (
+            <div className="amount-row" key={id ?? 'unassigned'}>
+              {onSelect && id
+                ? <button type="button" onClick={() => onSelect(id)}>{item.label}</button>
+                : <span>{item.label}</span>}
+              <b>{money(item.amount_centavos)}</b>
+            </div>
+          );
+        })
       )}
     </section>
   );

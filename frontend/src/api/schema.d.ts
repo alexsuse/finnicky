@@ -269,11 +269,20 @@ export interface components {
             holder_id: string | null;
             /** Cardholder */
             cardholder: string;
+            /** Is Virtual */
+            is_virtual: boolean;
         };
         /** CardholderUpdateRequest */
         CardholderUpdateRequest: {
             /** Holder Id */
             holder_id: string | null;
+            /**
+             * Is Virtual
+             * @default false
+             */
+            is_virtual: boolean;
+            /** Printed Holder Card Id */
+            printed_holder_card_id?: string | null;
         };
         /** CardholderView */
         CardholderView: {
@@ -401,6 +410,8 @@ export interface components {
             categories: components["schemas"]["Breakdown"][];
             /** Cardholders */
             cardholders: components["schemas"]["Breakdown"][];
+            /** Cards */
+            cards: components["schemas"]["Breakdown"][];
         };
         /** MonthlyDetail */
         MonthlyDetail: {
@@ -424,6 +435,8 @@ export interface components {
             categories: components["schemas"]["Breakdown"][];
             /** Cardholders */
             cardholders: components["schemas"]["Breakdown"][];
+            /** Cards */
+            cards: components["schemas"]["Breakdown"][];
             /** Transactions */
             transactions: components["schemas"]["TransactionView"][];
         };
@@ -477,6 +490,10 @@ export interface components {
             card_id: string | null;
             /** Card Last4 */
             card_last4: string | null;
+            /** Card Printed Holder */
+            card_printed_holder: string | null;
+            /** Card Is Virtual */
+            card_is_virtual: boolean;
             /** Cardholder Id */
             cardholder_id: string | null;
             /** Cardholder */
@@ -1236,6 +1253,7 @@ export interface operations {
             query?: {
                 cardholder_id?: string | null;
                 category_id?: string | null;
+                card_id?: string | null;
             };
             header?: never;
             path: {

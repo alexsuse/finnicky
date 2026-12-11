@@ -14,14 +14,18 @@ binding from server configuration.
 | --- | --- |
 | GET /api/health | Process health and demo marker; not database readiness |
 | GET /api/months?from_month=YYYY-MM&to_month=YYYY-MM | Inclusive history; max 120 months; defaults fixture range; missing month total is null |
-| GET /api/months/{month} | Detail; optional cardholder_id and category_id filters; 404 if no accepted statement |
+| GET /api/months/{month} | Detail with optional cardholder_id, category_id and card_id filters. Returns 404 if no accepted statement. |
 
-History returns currency, month points, statement counts and category/cardholder breakdowns.
+History returns currency, month points, statement counts and category, card and
+cardholder breakdowns. Card totals use the stored card ID. A printed label can appear
+without a confirmed cardholder identity. Account-level transactions use a separate row.
 Detail returns all-statement amount due, filtered spending, whether filters are applied,
 breakdowns and transactions. Null cardholder IDs mean unassigned; the filter value
 `unassigned` selects those rows. Amounts are centavos. Empty filtered detail is 200 with
 zero spending and empty rows, not 404. Invalid input is 422. Reversed/excessive ranges
 are 400. Errors use `{error:{code,message,details}}`.
+`card_id=unassigned` selects account-level rows. The main titular menu filters
+unconfirmed printed names by the corresponding card ID.
 
 ## Authentication, imports, and editing
 - POST /api/auth/login: password; session cookie and CSRF setup. 401 invalid credential,
@@ -31,7 +35,10 @@ are 400. Errors use `{error:{code,message,details}}`.
   ID. GET /api/import-runs/{id}: run status, file statuses, warnings, original document
   IDs, and report months for accepted statements.
 - PATCH /api/transactions/{id}/category: category ID; save durable override; return row.
-- PATCH /api/cards/{id}/cardholder: holder ID or null; explicit mapping, return card.
+- PATCH /api/cards/{id}/cardholder: holder ID or null; set `is_virtual: true` with a
+  null holder to explicitly label a virtual card. Returns the updated card.
+  Alternatively, send `printed_holder_card_id` with a null holder to explicitly
+  register the printed name from that same-account card and assign the new identity.
 - GET /api/categories and GET /api/cardholders: filter/editor choices.
 - POST /api/categories and POST /api/cardholders: create a catalog entry with a name.
 - GET /api/source-documents/{id}/download: authorized original, safe content disposition.

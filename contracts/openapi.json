@@ -924,6 +924,22 @@
               ],
               "title": "Category Id"
             }
+          },
+          {
+            "name": "card_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Id"
+            }
           }
         ],
         "responses": {
@@ -1031,6 +1047,10 @@
           "cardholder": {
             "type": "string",
             "title": "Cardholder"
+          },
+          "is_virtual": {
+            "type": "boolean",
+            "title": "Is Virtual"
           }
         },
         "type": "object",
@@ -1039,7 +1059,8 @@
           "account_id",
           "last4",
           "holder_id",
-          "cardholder"
+          "cardholder",
+          "is_virtual"
         ],
         "title": "CardView"
       },
@@ -1055,6 +1076,22 @@
               }
             ],
             "title": "Holder Id"
+          },
+          "is_virtual": {
+            "type": "boolean",
+            "title": "Is Virtual",
+            "default": false
+          },
+          "printed_holder_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Holder Card Id"
           }
         },
         "type": "object",
@@ -1417,6 +1454,13 @@
             },
             "type": "array",
             "title": "Cardholders"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Cards"
           }
         },
         "type": "object",
@@ -1426,7 +1470,8 @@
           "spending_centavos",
           "statement_count",
           "categories",
-          "cardholders"
+          "cardholders",
+          "cards"
         ],
         "title": "MonthPoint"
       },
@@ -1472,6 +1517,13 @@
             "type": "array",
             "title": "Cardholders"
           },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
           "transactions": {
             "items": {
               "$ref": "#/components/schemas/TransactionView"
@@ -1489,6 +1541,7 @@
           "filters_applied",
           "categories",
           "cardholders",
+          "cards",
           "transactions"
         ],
         "title": "MonthlyDetail"
@@ -1613,6 +1666,21 @@
             ],
             "title": "Card Last4"
           },
+          "card_printed_holder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Printed Holder"
+          },
+          "card_is_virtual": {
+            "type": "boolean",
+            "title": "Card Is Virtual"
+          },
           "cardholder_id": {
             "anyOf": [
               {
@@ -1664,6 +1732,8 @@
           "category",
           "card_id",
           "card_last4",
+          "card_printed_holder",
+          "card_is_virtual",
           "cardholder_id",
           "cardholder",
           "installment_current",

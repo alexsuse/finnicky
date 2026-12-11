@@ -3,6 +3,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy.orm import Session
 
 from app.auth.cli import set_owner_password
@@ -26,6 +27,10 @@ def test_synthetic_import_edit_and_archive(tmp_path):
     (inbox / "B-synthetic-duplicate.pdf").write_bytes(payload)
     (inbox / "C-synthetic-revision.pdf").write_bytes(payload + b"\n")
     (inbox / "D-synthetic-malformed.pdf").write_bytes(b"%PDF-1.7\n")
+    unsupported = inbox / "E-synthetic-unsupported.pdf"
+    pdf = Canvas(str(unsupported))
+    pdf.drawString(36, 750, "SYNTHETIC TEST DATA - Unsupported layout")
+    pdf.save()
 
     with TestClient(
         create_app(engine, import_config=(inbox, tmp_path / "archive", "synthetic-account"))
@@ -45,6 +50,7 @@ def test_synthetic_import_edit_and_archive(tmp_path):
             "duplicate",
             "needs_review",
             "failed",
+            "failed",
         ]
         assert files[2]["warnings"][0]["code"] == "duplicate_statement_key"
         (inbox / "C-synthetic-revision.pdf").unlink()
@@ -52,11 +58,37 @@ def test_synthetic_import_edit_and_archive(tmp_path):
         assert [row["filename"] for row in queue] == ["C-synthetic-revision.pdf"]
         download = f"/api/source-documents/{files[0]['source_document_id']}/download"
         assert client.get(download).content == payload
+        failed_document = files[4]["source_document_id"]
+        assert failed_document is not None
+        failed_download = client.get(f"/api/source-documents/{failed_document}/download")
+        assert failed_download.content == unsupported.read_bytes()
         month = client.get("/api/months/2026-12").json()
         assert month["statement_count"] == 1
         assert month["spending_centavos"] == 41200
         assert month["statement_amount_due_centavos"] == 43200
         assert len(month["transactions"]) == 8
+        assert {card["label"]: card["amount_centavos"] for card in month["cards"]} == {
+            "Final 1001 · Ana Exemplo": 20000,
+            "Final 2002 · Bruno Exemplo": 20700,
+            "Sem cartão": 500,
+        }
+        assert month["transactions"][0]["card_printed_holder"] == "Ana Exemplo"
+        assert month["transactions"][0]["cardholder_id"] is None
+        card_id = month["transactions"][0]["card_id"]
+        assert card_id
+        sliced = client.get("/api/months/2026-12", params={"card_id": card_id}).json()
+        assert sliced["spending_centavos"] == 20000
+        assert sliced["statement_amount_due_centavos"] == 43200
+        assigned = client.patch(
+            f"/api/cards/{card_id}/cardholder",
+            json={"holder_id": None, "printed_holder_card_id": card_id},
+            headers=headers,
+        )
+        assert assigned.status_code == 200
+        assert assigned.json()["cardholder"] == "Ana Exemplo"
+        assert client.get("/api/cardholders").json()["cardholders"] == [
+            {"id": assigned.json()["holder_id"], "display_name": "Ana Exemplo"}
+        ]
         row = month["transactions"][0]
         category = client.post("/api/categories", json={"name": "Synthetic"}, headers=headers)
         category_id = category.json()["id"]

@@ -1,6 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { request } from '../../api/client';
 
+export const VIRTUAL_CARD_OPTION = '__virtual_card__';
+export const PRINTED_HOLDER_PREFIX = 'printed:';
+
+function assignmentBody(field: Props['field'], id: string) {
+  if (field === 'holder_id') {
+    if (id === VIRTUAL_CARD_OPTION) return { holder_id: null, is_virtual: true };
+    if (id.startsWith(PRINTED_HOLDER_PREFIX)) {
+      return { holder_id: null, printed_holder_card_id: id.slice(PRINTED_HOLDER_PREFIX.length) };
+    }
+  }
+  return { [field]: id || null };
+}
+
 interface Props {
   label: string;
   value: string;
@@ -14,12 +27,13 @@ export function AssignmentSelect({ label, value, choices, path, field }: Props) 
   const save = useMutation({
     mutationFn: (id: string) => request(path, {
       method: 'PATCH',
-      body: { [field]: id || null },
+      body: assignmentBody(field, id),
     }),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['month'] }),
         client.invalidateQueries({ queryKey: ['history'] }),
+        client.invalidateQueries({ queryKey: ['cardholders'] }),
       ]);
     },
   });

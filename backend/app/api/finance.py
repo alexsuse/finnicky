@@ -94,7 +94,10 @@ def patch_card_cardholder(
     _session: AuthSession = Depends(require_csrf),
 ):
     try:
-        return update_card_cardholder(db, card_id, payload.holder_id)
+        return update_card_cardholder(
+            db, card_id, payload.holder_id, is_virtual=payload.is_virtual,
+            printed_holder_card_id=payload.printed_holder_card_id,
+        )
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     except InvalidReferenceError as exc:

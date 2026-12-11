@@ -118,6 +118,57 @@ def test_unsupported_row_and_reconciliation_warnings() -> None:
     assert "reconciliation_mismatch" in codes
 
 
+def test_alternate_compact_summary() -> None:
+    pdf = _build_synthetic_pdf(
+        [
+            [
+                (35, 800, ["SYNTHETIC TEST DATA", "Vencimento:10/01/2027"]),
+                (315, 800, [
+                    "Totaldafaturaanterior 50,00",
+                    "Pagamentoefetuado 05/01/2027 -40,00",
+                    "lLancamentosatuais 125,00",
+                    "=Totaldestafatura 135,00",
+                ]),
+                (35, 650, ["Parcelamentodefatura"]),
+            ],
+            [
+                (120, 760, [
+                    "Lancamentos:Comprasesaques",
+                    "Carla Teste(final3003)",
+                    "05/12 Compra Sintetica",
+                    "Lancamentosnocartao(final3003)",
+                ]),
+                (320, 728, ["100,00", "100,00"]),
+                (370, 760, [
+                    "Lancamentosinternacionais",
+                    "Carla Teste(final3003)",
+                    "06/12 Compra Internacional",
+                ]),
+                (540, 728, ["20,00"]),
+            ],
+            [
+                (120, 760, [
+                    "Lancamentosinternacionais",
+                    "RepassedeIOFemR$ 5,00",
+                    "Comprasparceladas-Proximasfaturas",
+                    "Carla Teste(final3003)",
+                    "07/12 Parcela Futura 2/3 50,00",
+                ]),
+            ],
+        ]
+    )
+    draft = parse_itau_pdf_bytes(pdf, source_key="synthetic-compact.pdf")
+    assert draft.previous_balance_centavos == 5000
+    assert draft.payments_centavos == 4000
+    assert draft.amount_due_centavos == 13500
+    assert [row.amount_centavos for row in draft.transactions] == [10000, 2000, 500]
+    assert len(draft.cards) == 1
+    assert draft.cards[0].domestic_subtotal_centavos == 10000
+    assert draft.transactions[-1].kind == "iof"
+    assert draft.transactions[-1].card_source_key == draft.cards[0].source_key
+    assert draft.warnings == []
+
+
 @pytest.mark.parametrize(("subtotal", "warning_count"), [("100,00", 0), ("90,00", 1)])
 def test_reconcile_only_domestic_card_rows(subtotal: str, warning_count: int) -> None:
     pdf_bytes = _build_synthetic_pdf(

@@ -23,18 +23,20 @@ The interface uses Brazilian currency/date conventions and works on narrow scree
   aggregated, with source statements available in detail.
 
 ## Monthly detail
-Show monthly spending, statement amounts due, category and cardholder breakdowns,
+Show monthly spending, statement amounts due, category and card breakdowns,
 and transactions (printed purchase date, merchant, signed amount, category, card,
 cardholder, installment notation). Filter by category and cardholder. Label filtered
 spending distinctly from the unfiltered statement amount due. Support category edits
-and explicit card-to-person assignment; unknown assignments remain visible.
+and explicit card-to-person assignment; unknown assignments remain visible. Show the
+titular as text on transactions and edit the assignment once in the card detail view.
+The card detail view displays spending and transactions for the selected card.
 
 Acceptance: totals agree with fixture expectations; refunds reduce spending; IOF
 appears separately; changing category moves a transaction between breakdowns without
 changing spending. Filters affect transaction rows and spending breakdowns consistently.
 
 ## Monthly history
-Choose an inclusive month range and see spending by month, category, and cardholder.
+Choose an inclusive month range and see spending by month, category, and card.
 Open any imported month in detail. Missing months have null totals and a missing state.
 Acceptance: history totals match unfiltered detail and never hide gaps as zeroes.
 

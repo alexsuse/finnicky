@@ -142,6 +142,7 @@ def test_cardholder_mapping_and_historical_reporting(auth_client):
         "last4": "2002",
         "holder_id": None,
         "cardholder": "Sem titular",
+        "is_virtual": False,
     }
 
     oct_after = client.get("/api/months/2026-10").json()
@@ -167,6 +168,25 @@ def test_cardholder_mapping_and_historical_reporting(auth_client):
 
     oct_reassigned = client.get("/api/months/2026-10").json()
     assert {h["id"]: h["amount_centavos"] for h in oct_reassigned["cardholders"]} == {"ana": 10000}
+    assert {row["id"]: row["amount_centavos"] for row in oct_reassigned["cards"]} == {
+        "card-a": 8000,
+        "card-b": 2000,
+    }
+    history = client.get("/api/months?from_month=2026-10&to_month=2026-10").json()
+    assert history["months"][0]["cards"] == oct_reassigned["cards"]
+
+    edit_card = "/api/cards/card-b/cardholder"
+    headers = {"X-CSRF-Token": csrf}
+    ambiguous = client.patch(edit_card, json={"holder_id": "ana", "is_virtual": True},
+                             headers=headers)
+    assert ambiguous.status_code == 422
+    virtual = client.patch(edit_card, json={"holder_id": None, "is_virtual": True}, headers=headers)
+    assert virtual.json()["is_virtual"] is True
+    oct_virtual = client.get("/api/months/2026-10").json()
+    assert {"id": "card-b", "label": "Final 2002 · Cartão virtual", "amount_centavos": 2000} in (
+        oct_virtual["cards"]
+    )
+    assert oct_virtual["spending_centavos"] == 10000
 
 
 def test_finance_auth_and_csrf_enforcement(finance_db):

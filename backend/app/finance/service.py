@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -88,21 +89,39 @@ def update_card_cardholder(
     db: Session,
     card_id: str,
     holder_id: str | None,
+    *,
+    is_virtual: bool = False,
+    printed_holder_card_id: str | None = None,
 ) -> CardView:
     """Explicitly assign or unassign a cardholder on a card."""
     card = db.get(Card, card_id)
     if card is None:
         raise NotFoundError("Card not found")
+    if sum((is_virtual, holder_id is not None, printed_holder_card_id is not None)) > 1:
+        raise InvalidReferenceError("Choose one type of cardholder assignment")
 
-    if holder_id is not None:
+    if printed_holder_card_id is not None:
+        source = db.get(Card, printed_holder_card_id)
+        if (
+            source is None or source.account_id != card.account_id
+            or not source.printed_holder or not source.printed_holder.strip()
+            or source.is_virtual
+        ):
+            raise InvalidReferenceError("Printed cardholder is unavailable")
+        holder_id = str(uuid4())
+        holder_name = source.printed_holder.strip()
+        db.add(Cardholder(id=holder_id, display_name=holder_name))
+        db.flush()
+    elif holder_id is not None:
         holder = db.get(Cardholder, holder_id)
         if holder is None:
             raise InvalidReferenceError("Unknown cardholder")
         holder_name = holder.display_name
     else:
-        holder_name = "Sem titular"
+        holder_name = "Cartão virtual" if is_virtual else "Sem titular"
 
     card.holder_id = holder_id
+    card.is_virtual = is_virtual
     db.commit()
 
     return CardView(
@@ -111,6 +130,7 @@ def update_card_cardholder(
         last4=card.last4,
         holder_id=card.holder_id,
         cardholder=holder_name,
+        is_virtual=card.is_virtual,
     )
 
 
