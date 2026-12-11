@@ -1,0 +1,117 @@
+"""Synthetic PDF tests for the Itaú layout parser."""
+
+import io
+from datetime import date
+from pathlib import Path
+
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen.canvas import Canvas
+
+from app.imports.adapters.itau import parse_itau_pdf, parse_itau_pdf_bytes
+
+FIXTURE_PDF = Path(__file__).parent / "fixtures" / "synthetic" / "layout-exercise.pdf"
+
+
+def _build_synthetic_pdf(pages: list[list[tuple[int, int, list[str]]]]) -> bytes:
+    buf = io.BytesIO()
+    pdf = Canvas(buf, pagesize=A4, invariant=1)
+    for page_blocks in pages:
+        for x, y, lines in page_blocks:
+            text = pdf.beginText(x, y)
+            text.setFont("Helvetica", 9)
+            text.setLeading(16)
+            for line in lines:
+                text.textLine(line)
+            pdf.drawText(text)
+        pdf.showPage()
+    pdf.save()
+    return buf.getvalue()
+
+
+def test_parse_layout_exercise_pdf() -> None:
+    draft = parse_itau_pdf(FIXTURE_PDF)
+
+    assert draft.source == "itau"
+    assert draft.source_key == "layout-exercise.pdf"
+    assert draft.due_date == date(2026, 12, 5)
+    assert draft.previous_balance_centavos == 10000
+    assert draft.payments_centavos == 8000
+    assert draft.amount_due_centavos == 43200
+    assert draft.warnings == []
+
+    assert len(draft.cards) == 2
+    ana, bruno = draft.cards
+    assert ana.last4 == "1001"
+    assert ana.printed_holder == "Ana Exemplo"
+    assert ana.domestic_subtotal_centavos == 20000
+    assert bruno.last4 == "2002"
+    assert bruno.printed_holder == "Bruno Exemplo"
+
+    assert len(draft.transactions) == 8
+    assert sum(t.amount_centavos for t in draft.transactions) == 41200
+
+    # Cross-page card context for Ana (1001)
+    ana_txs = [t for t in draft.transactions if t.card_source_key == ana.source_key]
+    assert len(ana_txs) == 5
+    assert sum(t.amount_centavos for t in ana_txs) == 20000
+    assert any(
+        t.kind == "refund" and t.amount_centavos == -2000 and t.source_page == 2
+        for t in ana_txs
+    )
+
+    # Legitimate duplicate installment rows preserved with raw_date and no invented year
+    installments = [t for t in ana_txs if t.installment_current == 2 and t.installment_total == 3]
+    assert len(installments) == 2
+    assert all(t.raw_date == "01/10" and t.purchase_date is None for t in installments)
+
+    # International transaction + IOF for Bruno (2002)
+    bruno_txs = [t for t in draft.transactions if t.card_source_key == bruno.source_key]
+    assert len(bruno_txs) == 2
+    intl_tx = bruno_txs[0]
+    assert intl_tx.amount_centavos == 20000
+    assert intl_tx.original_currency == "USD"
+    assert intl_tx.original_amount_text == "40,00"
+    assert intl_tx.conversion_rate_text == "R$ 5,00"
+    assert bruno_txs[1].kind == "iof"
+    assert bruno_txs[1].amount_centavos == 700
+
+    # Unassigned account fee
+    unassigned = [t for t in draft.transactions if t.card_source_key is None]
+    assert len(unassigned) == 1
+    assert unassigned[0].kind == "fee"
+    assert unassigned[0].amount_centavos == 500
+
+
+def test_unsupported_row_and_reconciliation_warnings() -> None:
+    pdf_bytes = _build_synthetic_pdf(
+        [
+            [
+                (
+                    35,
+                    800,
+                    [
+                        "SYNTHETIC TEST DATA - EDGE CASE",
+                        "Vencimento: 10/01/2027",
+                        "Total da fatura: 150,00",
+                    ],
+                ),
+                (
+                    35,
+                    680,
+                    [
+                        "Carla Teste (final 3003)",
+                        "05/12 Compra Valida 100,00",
+                        "06/12 Linha Sem Valor Reconhecivel",
+                    ],
+                ),
+            ]
+        ]
+    )
+
+    draft = parse_itau_pdf_bytes(pdf_bytes, source_key="edge-case.pdf")
+
+    assert len(draft.transactions) == 1
+    assert draft.transactions[0].amount_centavos == 10000
+    codes = {w.code for w in draft.warnings}
+    assert "unsupported_row" in codes
+    assert "reconciliation_mismatch" in codes

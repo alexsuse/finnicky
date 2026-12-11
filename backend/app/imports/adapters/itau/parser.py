@@ -1,0 +1,309 @@
+"""Deterministic Itaú PDF statement parser producing BillImportDraft."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+import unicodedata
+from datetime import date, datetime
+from pathlib import Path
+
+import pdfplumber
+
+from app.imports.adapters.itau.columns import PageLine, extract_reading_order_lines
+from app.imports.contracts import (
+    BillImportDraft,
+    DraftCard,
+    DraftTransaction,
+    DraftWarning,
+)
+
+_DUE_DATE_RE = re.compile(r"vencimento\s*:\s*(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
+_PREV_BALANCE_RE = re.compile(r"saldo\s+anterior\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE)
+_PAYMENTS_RE = re.compile(r"pagamentos?\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE)
+_AMOUNT_DUE_RE = re.compile(r"total\s+da\s+fatura\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE)
+_CURRENT_TOTAL_RE = re.compile(
+    r"total\s+lancamentos\s+atuais\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE
+)
+
+_CARD_HEADER_RE = re.compile(r"^(.+?)\s*\(\s*final\s+(\d{4})\s*\)$", re.IGNORECASE)
+_CARD_SUBTOTAL_RE = re.compile(
+    r"lancamentos\s+no\s+cartao\s*\(\s*final\s+(\d{4})\s*\)\s*:\s*(-?\d[\d.]*,\d{2})",
+    re.IGNORECASE,
+)
+
+_ORIG_AMOUNT_RE = re.compile(
+    r"valor\s+original\s*:\s*(-?\d[\d.]*,\d{2})\s+([A-Z]{3})", re.IGNORECASE
+)
+_CONV_RATE_RE = re.compile(
+    r"dolar\s+de\s+conversao\s*:\s*(.+)$", re.IGNORECASE
+)
+_IOF_RE = re.compile(
+    r"(?:repasse\s+de\s+iof|iof)\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE
+)
+
+_TX_ROW_RE = re.compile(
+    r"^(\d{2}/\d{2}(?:/\d{4})?)\s+(.+?)\s+(-?\d[\d.]*,\d{2})$"
+)
+_INSTALLMENT_SUFFIX_RE = re.compile(r"^(.+?)\s+(\d{2})/(\d{2})$")
+
+_EXCLUDED_SECTION_MARKERS = (
+    "compras parceladas - proximas faturas",
+    "simulacao de financiamento",
+    "parcelamento de fatura",
+)
+
+_CONTINUATION_MARKERS = (
+    "lancamentos: continuacao",
+    "lancamentos internacionais",
+)
+
+
+def _normalize(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
+    ascii_text = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return " ".join(ascii_text.lower().split())
+
+
+def _parse_brl_centavos(value_text: str) -> int:
+    cleaned = value_text.strip().replace(".", "").replace(",", "")
+    return int(cleaned)
+
+
+def _parse_optional_full_date(raw_date: str) -> date | None:
+    if len(raw_date) == 10:
+        return datetime.strptime(raw_date, "%d/%m/%Y").date()
+    return None
+
+
+def _classify_kind(description: str, amount_centavos: int) -> str:
+    if amount_centavos < 0:
+        return "refund"
+    norm = _normalize(description)
+    if "iof" in norm:
+        return "iof"
+    if any(kw in norm for kw in ("tarifa", "anuidade", "juros", "multa", "encargo")):
+        return "fee"
+    return "purchase"
+
+
+def _is_account_level_fee(description: str) -> bool:
+    norm = _normalize(description)
+    return "tarifa da conta" in norm or "anuidade" in norm
+
+
+def parse_itau_pdf_bytes(
+    data: bytes,
+    *,
+    source_key: str,
+    account_source_key: str = "itau",
+) -> BillImportDraft:
+    """Parse Itaú PDF bytes into a validated BillImportDraft."""
+    content_sha256 = hashlib.sha256(data).hexdigest()
+    lines: list[PageLine] = []
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        for idx, page in enumerate(pdf.pages, start=1):
+            lines.extend(extract_reading_order_lines(page, idx))
+
+    due_date: date | None = None
+    amount_due_centavos: int | None = None
+    previous_balance_centavos = 0
+    payments_centavos = 0
+    reported_current_total_centavos: int | None = None
+
+    cards: list[DraftCard] = []
+    card_index_by_identity: dict[tuple[str, str], int] = {}
+    current_card_key: str | None = None
+    in_excluded_section = False
+    in_international_section = False
+
+    transactions: list[DraftTransaction] = []
+    warnings: list[DraftWarning] = []
+    last_intl_tx_index: int | None = None
+
+    for row_idx, line in enumerate(lines):
+        raw = line.text.strip()
+        norm = _normalize(raw)
+
+        if m := _DUE_DATE_RE.search(norm):
+            due_date = datetime.strptime(m.group(1), "%d/%m/%Y").date()
+        if m := _PREV_BALANCE_RE.search(norm):
+            previous_balance_centavos = _parse_brl_centavos(m.group(1))
+        if m := _PAYMENTS_RE.search(norm):
+            payments_centavos = abs(_parse_brl_centavos(m.group(1)))
+        if m := _AMOUNT_DUE_RE.search(norm):
+            amount_due_centavos = _parse_brl_centavos(m.group(1))
+        if m := _CURRENT_TOTAL_RE.search(norm):
+            reported_current_total_centavos = _parse_brl_centavos(m.group(1))
+
+        if any(marker in norm for marker in _EXCLUDED_SECTION_MARKERS):
+            in_excluded_section = True
+            in_international_section = False
+            continue
+
+        if any(marker in norm for marker in _CONTINUATION_MARKERS):
+            in_excluded_section = False
+            in_international_section = "internacionais" in norm
+            continue
+
+        if m := _CARD_HEADER_RE.match(raw):
+            holder = m.group(1).strip()
+            last4 = m.group(2)
+            identity = (last4, _normalize(holder))
+            if identity not in card_index_by_identity:
+                card_key = f"card-{last4}-{len(cards) + 1}"
+                cards.append(
+                    DraftCard(
+                        source_key=card_key,
+                        last4=last4,
+                        printed_holder=holder,
+                    )
+                )
+                card_index_by_identity[identity] = len(cards) - 1
+            current_card_key = cards[card_index_by_identity[identity]].source_key
+            in_excluded_section = False
+            continue
+
+        if m := _CARD_SUBTOTAL_RE.search(norm):
+            last4 = m.group(1)
+            subtotal = _parse_brl_centavos(m.group(2))
+            for card in reversed(cards):
+                if card.last4 == last4:
+                    card.domestic_subtotal_centavos = subtotal
+                    break
+            continue
+
+        if in_excluded_section:
+            continue
+
+        if in_international_section and last_intl_tx_index is not None:
+            if m := _ORIG_AMOUNT_RE.search(raw):
+                transactions[last_intl_tx_index].original_amount_text = m.group(1)
+                transactions[last_intl_tx_index].original_currency = m.group(2).upper()
+                continue
+            if m := _CONV_RATE_RE.search(norm):
+                rate_idx = raw.find(":")
+                rate_text = raw[rate_idx + 1 :].strip() if rate_idx != -1 else m.group(1).strip()
+                transactions[last_intl_tx_index].conversion_rate_text = rate_text
+                continue
+            if m := _IOF_RE.search(norm):
+                iof_amount = _parse_brl_centavos(m.group(1))
+                parent_tx = transactions[last_intl_tx_index]
+                transactions.append(
+                    DraftTransaction(
+                        source_row_key=f"p{line.page_number}-c{line.column}-r{row_idx}-iof",
+                        card_source_key=parent_tx.card_source_key,
+                        raw_date=parent_tx.raw_date,
+                        purchase_date=parent_tx.purchase_date,
+                        description="Repasse de IOF",
+                        amount_centavos=iof_amount,
+                        kind="iof",
+                        source_page=line.page_number,
+                    )
+                )
+                continue
+
+        if m := _TX_ROW_RE.match(raw):
+            raw_date = m.group(1)
+            desc = m.group(2).strip()
+            amount_centavos = _parse_brl_centavos(m.group(3))
+
+            inst_current: int | None = None
+            inst_total: int | None = None
+            if inst_m := _INSTALLMENT_SUFFIX_RE.match(desc):
+                desc = inst_m.group(1).strip()
+                inst_current = int(inst_m.group(2))
+                inst_total = int(inst_m.group(3))
+
+            kind = _classify_kind(desc, amount_centavos)
+            card_key = None if _is_account_level_fee(desc) else current_card_key
+
+            tx = DraftTransaction(
+                source_row_key=f"p{line.page_number}-c{line.column}-r{row_idx}",
+                card_source_key=card_key,
+                raw_date=raw_date,
+                purchase_date=_parse_optional_full_date(raw_date),
+                description=desc,
+                amount_centavos=amount_centavos,
+                kind=kind,
+                installment_current=inst_current,
+                installment_total=inst_total,
+                source_page=line.page_number,
+            )
+            transactions.append(tx)
+            if in_international_section and kind == "purchase":
+                last_intl_tx_index = len(transactions) - 1
+            else:
+                last_intl_tx_index = None
+            continue
+
+        if re.match(r"^\d{2}/\d{2}\b", raw):
+            warnings.append(
+                DraftWarning(
+                    code="unsupported_row",
+                    message=f"Unparsed dated row: {raw}",
+                    source_page=line.page_number,
+                )
+            )
+
+    if due_date is None:
+        raise ValueError("Missing statement due date")
+    if amount_due_centavos is None:
+        raise ValueError("Missing statement amount due")
+
+    spending_total = sum(t.amount_centavos for t in transactions)
+    if (
+        reported_current_total_centavos is not None
+        and spending_total != reported_current_total_centavos
+    ):
+        warnings.append(
+            DraftWarning(
+                code="reconciliation_mismatch",
+                message=(
+                    f"Extracted spending ({spending_total}) differs from reported "
+                    f"current total ({reported_current_total_centavos})"
+                ),
+            )
+        )
+
+    expected_due = previous_balance_centavos - payments_centavos + spending_total
+    if expected_due != amount_due_centavos:
+        warnings.append(
+            DraftWarning(
+                code="reconciliation_mismatch",
+                message=(
+                    f"Computed amount due ({expected_due}) differs from reported "
+                    f"amount due ({amount_due_centavos})"
+                ),
+            )
+        )
+
+    return BillImportDraft(
+        source="itau",
+        source_key=source_key,
+        content_sha256=content_sha256,
+        account_source_key=account_source_key,
+        due_date=due_date,
+        amount_due_centavos=amount_due_centavos,
+        previous_balance_centavos=previous_balance_centavos,
+        payments_centavos=payments_centavos,
+        cards=cards,
+        transactions=transactions,
+        warnings=warnings,
+    )
+
+
+def parse_itau_pdf(
+    pdf_path: Path | str,
+    *,
+    source_key: str | None = None,
+    account_source_key: str = "itau",
+) -> BillImportDraft:
+    """Read an Itaú PDF file from disk and parse it into a BillImportDraft."""
+    path = Path(pdf_path)
+    return parse_itau_pdf_bytes(
+        path.read_bytes(),
+        source_key=source_key or path.name,
+        account_source_key=account_source_key,
+    )
