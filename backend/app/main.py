@@ -1,13 +1,16 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
+from app.api.auth import router as auth_router
 from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory, MonthPoint
+from app.auth.rate_limit import LoginRateLimiter
+from app.auth.security import require_session
 from app.reporting.service import detail
 from app.storage.database import make_engine
 
@@ -25,6 +28,9 @@ def create_app(engine=None):
         },
     )
     database = engine if engine is not None else make_engine()
+    app.state.database = database
+    app.state.rate_limiter = LoginRateLimiter()
+    app.include_router(auth_router)
 
     @app.exception_handler(HTTPException)
     async def http_error(_, exc):
@@ -52,7 +58,7 @@ def create_app(engine=None):
     def health() -> dict[str, str]:
         return {"status": "ok", "mode": "synthetic-demo"}
 
-    @app.get("/api/months", response_model=MonthlyHistory)
+    @app.get("/api/months", response_model=MonthlyHistory, dependencies=[Depends(require_session)])
     def history(from_month: Month = "2026-10", to_month: Month = "2026-12"):
         def ordinal(value):
             year, month = map(int, value.split("-"))
@@ -78,7 +84,11 @@ def create_app(engine=None):
                 )
         return MonthlyHistory(months=points)
 
-    @app.get("/api/months/{month}", response_model=MonthlyDetail)
+    @app.get(
+        "/api/months/{month}",
+        response_model=MonthlyDetail,
+        dependencies=[Depends(require_session)],
+    )
     def monthly(month: str, cardholder_id: str | None = None, category_id: str | None = None):
         import re
 
