@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.cli import set_owner_password
-from app.finance.service import reapply_category_overrides
+from app.finance.merchants import merchant_key
 from app.main import create_app
 from app.seed_demo import seed
 from app.storage.database import make_engine
-from app.storage.models import CategoryOverride, Transaction
+from app.storage.models import MerchantCategory, Transaction
 
 TEST_PASSPHRASE = "synthetic-finance-passphrase"
 
@@ -63,66 +63,106 @@ def test_categories_and_cardholders_catalogs(auth_client):
     ]
 
 
-def test_category_override_persistence_and_reporting_consistency(finance_db, auth_client):
-    client, csrf = auth_client
-    before = client.get("/api/months/2026-12").json()
+def _add_synthetic_tx(engine, tx_id: str, description: str, amount: int, kind: str) -> None:
+    """Add a SYNTHETIC row to the December demo statement."""
+    with Session(engine) as db, db.begin():
+        db.add(
+            Transaction(
+                id=tx_id,
+                statement_id="dec",
+                card_id="card-a",
+                source_row_key=f"synthetic-{tx_id}",
+                raw_date="20/11",
+                description=description,
+                merchant_key=merchant_key(description),
+                amount_centavos=amount,
+                kind=kind,
+                category_id="groceries",
+                source_page=1,
+            )
+        )
 
-    # d1 is 10000 centavos in groceries; move it to shopping
-    resp = client.patch(
-        "/api/transactions/d1/category",
-        json={"category_id": "shopping"},
-        headers={"X-CSRF-Token": csrf},
-    )
+
+def _categories(month: dict) -> dict:
+    return {c["id"]: c["amount_centavos"] for c in month["categories"]}
+
+
+def test_category_change_applies_to_merchant_across_statements(finance_db, auth_client):
+    client, csrf = auth_client
+    headers = {"X-CSRF-Token": csrf}
+    # Same merchant key as "Mercado Exemplo" (o1 in October, d1 in December).
+    _add_synthetic_tx(finance_db, "synthetic-refund", "  MERCADO  exemplo ", -1000, "refund")
+    oct_before = client.get("/api/months/2026-10").json()
+    dec_before = client.get("/api/months/2026-12").json()
+    history_before = client.get("/api/months").json()["months"]
+
+    resp = client.patch("/api/transactions/d1/category", json={"category_id": "shopping"},
+                        headers=headers)
     assert resp.status_code == 200
     body = resp.json()
+    assert body["merchant_key"] == "mercado exemplo"
     assert body["category_id"] == "shopping"
+    assert body["affected_transactions"] == 3
     assert body["transaction"]["id"] == "d1"
     assert body["transaction"]["category_id"] == "shopping"
     assert body["transaction"]["category"] == "Compras"
 
-    # Durable override row exists
     with Session(finance_db) as db:
-        override = db.get(CategoryOverride, "d1")
-        assert override is not None
-        assert override.category_id == "shopping"
-        first_updated_at = override.updated_at
+        rule = db.get(MerchantCategory, "mercado exemplo")
+        assert rule is not None and rule.category_id == "shopping"
+        first_updated_at = rule.updated_at
+        categories = dict(db.execute(select(Transaction.id, Transaction.category_id)).all())
+    assert categories["o1"] == categories["d1"] == categories["synthetic-refund"] == "shopping"
+    # A different merchant key (the bank's refund label) keeps its own category.
+    assert categories["d5"] == "groceries"
 
-    # Second update upserts the same override row
-    resp2 = client.patch(
-        "/api/transactions/d1/category",
-        json={"category_id": "services"},
-        headers={"X-CSRF-Token": csrf},
+    oct_after = client.get("/api/months/2026-10").json()
+    dec_after = client.get("/api/months/2026-12").json()
+    assert oct_after["spending_centavos"] == oct_before["spending_centavos"] == 10000
+    assert dec_after["spending_centavos"] == dec_before["spending_centavos"]
+    assert dec_after["statement_amount_due_centavos"] == dec_before["statement_amount_due_centavos"]
+    assert _categories(oct_after) == {"shopping": 8000, "transport": 2000}
+    moved = 10000 - 1000  # d1 plus the synthetic refund
+    assert _categories(dec_after)["groceries"] == _categories(dec_before)["groceries"] - moved
+    assert _categories(dec_after)["shopping"] == _categories(dec_before)["shopping"] + moved
+    assert all(
+        row["category_id"] == "shopping"
+        for row in dec_after["transactions"]
+        if row["id"] in {"d1", "synthetic-refund"}
     )
-    assert resp2.status_code == 200
-    assert resp2.json()["category_id"] == "services"
 
+    history_after = client.get("/api/months").json()["months"]
+    assert [m["spending_centavos"] for m in history_after] == [
+        m["spending_centavos"] for m in history_before
+    ]
+    by_month = {m["month"]: m for m in history_after}
+    assert _categories(by_month["2026-10"]) == _categories(oct_after)
+    assert _categories(by_month["2026-12"]) == _categories(dec_after)
+
+    # Changing again from the October row upserts the same single rule.
+    again = client.patch("/api/transactions/o1/category", json={"category_id": "services"},
+                         headers=headers)
+    assert again.status_code == 200
+    assert again.json()["affected_transactions"] == 3
     with Session(finance_db) as db:
-        overrides = db.scalars(select(CategoryOverride)).all()
-        assert len(overrides) == 1
-        assert overrides[0].category_id == "services"
-        assert overrides[0].updated_at >= first_updated_at
-
-        # Simulate reimport resetting extracted category, then reapplying overrides
-        tx = db.get(Transaction, "d1")
-        tx.category_id = "groceries"
-        db.commit()
-        assert reapply_category_overrides(db, statement_id="dec") == 1
+        rules = db.scalars(select(MerchantCategory)).all()
+        assert [(r.merchant_key, r.category_id) for r in rules] == [
+            ("mercado exemplo", "services")
+        ]
+        assert rules[0].updated_at >= first_updated_at
         assert db.get(Transaction, "d1").category_id == "services"
 
-    # Reporting detail and history reflect the change without altering total spending
-    after = client.get("/api/months/2026-12").json()
-    assert after["spending_centavos"] == before["spending_centavos"]
-    assert after["statement_amount_due_centavos"] == before["statement_amount_due_centavos"]
 
-    before_cats = {c["id"]: c["amount_centavos"] for c in before["categories"]}
-    after_cats = {c["id"]: c["amount_centavos"] for c in after["categories"]}
-    assert after_cats["groceries"] == before_cats["groceries"] - 10000
-    assert after_cats["services"] == before_cats["services"] + 10000
-
-    history = client.get("/api/months").json()["months"]
-    dec_point = next(m for m in history if m["month"] == "2026-12")
-    assert dec_point["spending_centavos"] == before["spending_centavos"]
-    assert {c["id"]: c["amount_centavos"] for c in dec_point["categories"]} == after_cats
+def test_duplicate_looking_purchases_share_the_merchant_rule(auth_client):
+    client, csrf = auth_client
+    resp = client.patch("/api/transactions/d3/category", json={"category_id": "services"},
+                        headers={"X-CSRF-Token": csrf})
+    assert resp.status_code == 200
+    assert resp.json()["affected_transactions"] == 2
+    dec = client.get("/api/months/2026-12").json()
+    assert {row["id"]: row["category_id"] for row in dec["transactions"]
+            if row["id"] in {"d3", "d4"}} == {"d3": "services", "d4": "services"}
+    assert dec["spending_centavos"] == 41200
 
 
 def test_cardholder_mapping_and_historical_reporting(auth_client):
@@ -229,9 +269,21 @@ def test_finance_auth_and_csrf_enforcement(finance_db):
         ).status_code
         == 403
     )
+    assert (
+        anon.patch(
+            "/api/transactions/d1/category",
+            json={"category_id": "shopping"},
+            headers={"X-CSRF-Token": csrf, "Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    # Denied requests never create a merchant rule.
+    with Session(finance_db) as db:
+        assert db.scalars(select(MerchantCategory)).first() is None
+        assert db.get(Transaction, "o1").category_id == "groceries"
 
 
-def test_finance_404_and_422_validation(auth_client):
+def test_finance_404_and_422_validation(finance_db, auth_client):
     client, csrf = auth_client
     headers = {"X-CSRF-Token": csrf}
 
@@ -270,6 +322,10 @@ def test_finance_404_and_422_validation(auth_client):
         ).status_code
         == 422
     )
+    # Rejected changes leave no rule and no recategorization behind.
+    with Session(finance_db) as db:
+        assert db.scalars(select(MerchantCategory)).first() is None
+        assert db.get(Transaction, "d1").category_id == "groceries"
 
     # 422 on unknown holder_id
     assert (

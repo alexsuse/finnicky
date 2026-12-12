@@ -24,9 +24,9 @@ from app.storage.models import (
     Account,
     Card,
     Category,
-    CategoryOverride,
     ImportRun,
     ImportRunFile,
+    MerchantCategory,
     SourceDocument,
     Statement,
     Transaction,
@@ -120,12 +120,16 @@ def _compute_warnings_and_status(draft: BillImportDraft) -> tuple[list[dict], st
     return warnings, status
 
 
+def _category_id(session: Session, kind: str, description: str, key: str) -> str:
+    # The merchant rule wins over the kind default (CAT-02).
+    rule = session.get(MerchantCategory, key)
+    if rule is not None:
+        return rule.category_id
+    return _default_category_id(session, kind, description)
+
+
 def _has_manual_edits(session: Session, statement_id: str, sha256: str) -> bool:
-    override = (
-        select(CategoryOverride.transaction_id)
-        .join(Transaction, Transaction.id == CategoryOverride.transaction_id)
-        .where(Transaction.statement_id == statement_id)
-    )
+    # Merchant category rules are not manual edits: they reapply on every import.
     # Cards created from this document, including ones without transactions.
     assigned_card = select(Card.id).where(
         or_(
@@ -136,7 +140,7 @@ def _has_manual_edits(session: Session, statement_id: str, sha256: str) -> bool:
         ),
         or_(Card.holder_id.is_not(None), Card.is_virtual),
     )
-    return bool(session.scalar(select(or_(override.exists(), assigned_card.exists()))))
+    return bool(session.scalar(select(assigned_card.exists())))
 
 
 def persist_draft(
@@ -280,6 +284,7 @@ def persist_draft(
     session.flush()
 
     for draft_tx in draft.transactions:
+        key = merchant_key(draft_tx.description)
         tx = Transaction(
             id=str(uuid4()),
             statement_id=statement.id,
@@ -292,10 +297,10 @@ def persist_draft(
             raw_date=draft_tx.raw_date,
             purchase_date=draft_tx.purchase_date,
             description=draft_tx.description,
-            merchant_key=merchant_key(draft_tx.description),
+            merchant_key=key,
             amount_centavos=draft_tx.amount_centavos,
             kind=draft_tx.kind,
-            category_id=_default_category_id(session, draft_tx.kind, draft_tx.description),
+            category_id=_category_id(session, draft_tx.kind, draft_tx.description, key),
             installment_current=draft_tx.installment_current,
             installment_total=draft_tx.installment_total,
             source_page=draft_tx.source_page,

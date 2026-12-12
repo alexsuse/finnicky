@@ -7,6 +7,14 @@ import { money } from '../../components/format';
 import { AssignmentSelect, PRINTED_HOLDER_PREFIX, VIRTUAL_CARD_OPTION } from './AssignmentSelect';
 import { CatalogForm } from './CatalogForm';
 
+type CategoryUpdateResult = components['schemas']['CategoryUpdateResult'];
+
+function categoryAnnouncement(count: number) {
+  return count === 1
+    ? 'Categoria aplicada a 1 lançamento deste estabelecimento.'
+    : `Categoria aplicada a ${count} lançamentos deste estabelecimento.`;
+}
+
 interface MonthlyViewProps {
   month: string;
   cardView?: { id: string; select: (id: string) => void };
@@ -33,6 +41,7 @@ function displayedHolder(row: TransactionView) {
 export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
   const [holder, setHolder] = useState('');
   const [category, setCategory] = useState('');
+  const [announcement, setAnnouncement] = useState<{ month: string; text: string } | null>(null);
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: () => get<components['schemas']['CategoriesResponse']>('/api/categories'),
@@ -195,6 +204,9 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
 
       <section aria-label="Lançamentos">
         <h2>Lançamentos</h2>
+        <p role="status" className="muted">
+          {announcement?.month === month ? announcement.text : ''}
+        </p>
         <CatalogForm />
         {(categories.isError || cardholders.isError) && (
           <p role="alert">Não foi possível carregar as opções de edição.</p>
@@ -237,7 +249,13 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
                         choices={categories.data.categories.map((item) => ({
                           id: item.id, label: item.name,
                         }))}
-                        path={`/api/transactions/${row.id}/category`} field="category_id" />
+                        path={`/api/transactions/${row.id}/category`} field="category_id"
+                        onSaved={(result) => setAnnouncement({
+                          month,
+                          text: categoryAnnouncement(
+                            (result as CategoryUpdateResult).affected_transactions,
+                          ),
+                        })} />
                     ) : row.category}</td>
                     <td className={row.amount_centavos < 0 ? 'credit' : ''}>
                       {money(row.amount_centavos)}

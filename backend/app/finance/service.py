@@ -1,12 +1,13 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.schemas import CardholderView, CardView, CategoryView, TransactionView
 from app.reporting.service import to_transaction_view
-from app.storage.models import Card, Cardholder, Category, CategoryOverride, Transaction
+from app.storage.models import Card, Cardholder, Category, MerchantCategory, Transaction
 
 
 class NotFoundError(Exception):
@@ -25,13 +26,27 @@ def _utc_now(now: datetime | None = None) -> datetime:
     return now.astimezone(UTC)
 
 
+@dataclass(frozen=True)
+class CategoryUpdate:
+    """Result of setting the category for a transaction's merchant."""
+
+    transaction: TransactionView
+    merchant_key: str
+    category_id: str
+    affected_transactions: int
+
+
 def update_transaction_category(
     db: Session,
     transaction_id: str,
     category_id: str,
     now: datetime | None = None,
-) -> TransactionView:
-    """Persist a manual category override and update the transaction's category."""
+) -> CategoryUpdate:
+    """Set the category for the transaction's merchant, past and future.
+
+    Upserts the merchant rule and recategorizes every transaction with the same
+    merchant key (refunds included) in one database transaction. Amounts are untouched.
+    """
     tx = db.get(Transaction, transaction_id)
     if tx is None:
         raise NotFoundError("Transaction not found")
@@ -40,21 +55,24 @@ def update_transaction_category(
     if category is None:
         raise InvalidReferenceError("Unknown category")
 
+    key = tx.merchant_key
     timestamp = _utc_now(now)
-    override = db.get(CategoryOverride, transaction_id)
-    if override is None:
-        db.add(
-            CategoryOverride(
-                transaction_id=transaction_id,
-                category_id=category_id,
-                updated_at=timestamp,
-            )
-        )
+    rule = db.get(MerchantCategory, key)
+    if rule is None:
+        db.add(MerchantCategory(merchant_key=key, category_id=category_id, updated_at=timestamp))
     else:
-        override.category_id = category_id
-        override.updated_at = timestamp
+        rule.category_id = category_id
+        rule.updated_at = timestamp
 
-    tx.category_id = category_id
+    db.execute(
+        update(Transaction)
+        .where(Transaction.merchant_key == key)
+        .values(category_id=category_id)
+        .execution_options(synchronize_session="fetch")
+    )
+    affected = db.scalar(
+        select(func.count()).select_from(Transaction).where(Transaction.merchant_key == key)
+    )
     db.commit()
 
     row = db.execute(
@@ -64,25 +82,12 @@ def update_transaction_category(
         .join(Category, Transaction.category_id == Category.id)
         .where(Transaction.id == transaction_id)
     ).one()
-    return to_transaction_view(*row)
-
-
-def reapply_category_overrides(db: Session, statement_id: str | None = None) -> int:
-    """Reapply durable category overrides onto transactions (e.g. after reimport)."""
-    query = select(Transaction, CategoryOverride).join(
-        CategoryOverride, Transaction.id == CategoryOverride.transaction_id
+    return CategoryUpdate(
+        transaction=to_transaction_view(*row),
+        merchant_key=key,
+        category_id=category_id,
+        affected_transactions=affected or 0,
     )
-    if statement_id is not None:
-        query = query.where(Transaction.statement_id == statement_id)
-
-    updated = 0
-    for tx, override in db.execute(query):
-        if tx.category_id != override.category_id:
-            tx.category_id = override.category_id
-            updated += 1
-    if updated:
-        db.commit()
-    return updated
 
 
 def update_card_cardholder(

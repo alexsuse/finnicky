@@ -76,11 +76,12 @@ def patch_transaction_category(
     _session: AuthSession = Depends(require_csrf),
 ):
     try:
-        row = update_transaction_category(db, transaction_id, payload.category_id)
-        # FND-02 transitional shape; CAT-02 makes this merchant-wide.
+        result = update_transaction_category(db, transaction_id, payload.category_id)
         return CategoryUpdateResult(
-            transaction=row, merchant_key=row.merchant_key,
-            category_id=row.category_id, affected_transactions=1,
+            transaction=result.transaction,
+            merchant_key=result.merchant_key,
+            category_id=result.category_id,
+            affected_transactions=result.affected_transactions,
         )
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc

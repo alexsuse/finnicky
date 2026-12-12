@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -9,11 +10,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.cli import set_owner_password
+from app.finance.merchants import merchant_key
+from app.finance.service import update_transaction_category
 from app.imports import service
 from app.imports.contracts import DraftCard, DraftWarning
 from app.main import create_app
 from app.storage.database import make_engine
-from app.storage.models import Card, ImportRun, ImportRunFile, SourceDocument, Statement
+from app.storage.models import (
+    Card,
+    Category,
+    ImportRun,
+    ImportRunFile,
+    MerchantCategory,
+    SourceDocument,
+    Statement,
+    Transaction,
+)
 
 
 @pytest.mark.parametrize("manual_edit", [False, True])
@@ -110,6 +122,80 @@ def test_retry_keeps_edited_card_without_rows_and_settles(tmp_path, monkeypatch)
             select(ImportRunFile).where(ImportRunFile.run_id == settled_run)
         ).one()
         assert settled_file.status == "duplicate"
+    engine.dispose()
+
+
+def _categories_by_description(session: Session) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = {}
+    for description, category_id in session.execute(
+        select(Transaction.description, Transaction.category_id)
+    ):
+        result.setdefault(description, set()).add(category_id)
+    return result
+
+
+def test_new_import_takes_merchant_rule_else_kind_default(tmp_path):
+    engine, inbox, archive = _scan_setup(tmp_path)
+    with Session(engine) as session, session.begin():
+        session.add(Category(id="synthetic-market", name="Mercado sintético"))
+        session.add(Category(id="fees", name="Tarifas"))
+        session.flush()
+        session.add(
+            MerchantCategory(
+                merchant_key=merchant_key("MERCADO EXEMPLO"),
+                category_id="synthetic-market",
+                updated_at=datetime.now(UTC),
+            )
+        )
+
+    service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        categories = _categories_by_description(session)
+    assert categories["Mercado Exemplo"] == {"synthetic-market"}
+    # Different merchant keys fall back to the kind default.
+    assert categories["Estorno Mercado Exemplo"] == {"unassigned"}
+    assert categories["Loja Exemplo"] == {"unassigned"}
+    assert categories["Tarifa da conta"] == {"fees"}
+    engine.dispose()
+
+
+def test_merchant_rule_does_not_block_adapter_retry_and_reapplies(tmp_path, monkeypatch):
+    engine, inbox, archive = _scan_setup(tmp_path)
+    parse = service.parse_itau_pdf_bytes
+
+    def old_parser(*args, **kwargs):
+        draft = parse(*args, **kwargs)
+        draft.warnings.append(DraftWarning(code="synthetic_test", message="Synthetic warning"))
+        return draft
+
+    with monkeypatch.context() as old:
+        old.setattr(service, "ADAPTER_VERSION", "synthetic-previous-adapter")
+        old.setattr(service, "parse_itau_pdf_bytes", old_parser)
+        service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        session.add(Category(id="synthetic-shop", name="Loja sintética"))
+        session.commit()
+        loja = session.scalars(
+            select(Transaction).where(Transaction.description == "Loja Exemplo")
+        ).first()
+        old_ids = set(session.scalars(select(Transaction.id)))
+        result = update_transaction_category(session, loja.id, "synthetic-shop")
+        assert result.affected_transactions == 2  # duplicate-looking purchases both move
+        assert session.scalars(select(SourceDocument)).one().status == "needs_review"
+
+    run_id = service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        document = session.scalars(select(SourceDocument)).one()
+        result_file = session.scalars(
+            select(ImportRunFile).where(ImportRunFile.run_id == run_id)
+        ).one()
+        assert document.status == result_file.status == "accepted"
+        assert document.adapter_version == service.ADAPTER_VERSION
+        # The draft was re-parsed (new rows), and the merchant rule reapplied.
+        assert old_ids.isdisjoint(set(session.scalars(select(Transaction.id))))
+        categories = _categories_by_description(session)
+        assert categories["Loja Exemplo"] == {"synthetic-shop"}
+        assert categories["Mercado Exemplo"] == {"unassigned"}
     engine.dispose()
 
 

@@ -20,21 +20,24 @@ interface Props {
   choices: { id: string; label: string }[];
   path: string;
   field: 'category_id' | 'holder_id';
+  /** Called with the PATCH response once month/history data has been refreshed. */
+  onSaved?: (result: unknown) => void;
 }
 
-export function AssignmentSelect({ label, value, choices, path, field }: Props) {
+export function AssignmentSelect({ label, value, choices, path, field, onSaved }: Props) {
   const client = useQueryClient();
   const save = useMutation({
-    mutationFn: (id: string) => request(path, {
+    mutationFn: (id: string) => request<unknown>(path, {
       method: 'PATCH',
       body: assignmentBody(field, id),
     }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['month'] }),
         client.invalidateQueries({ queryKey: ['history'] }),
         client.invalidateQueries({ queryKey: ['cardholders'] }),
       ]);
+      onSaved?.(result);
     },
   });
   return (
