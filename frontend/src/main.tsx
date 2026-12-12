@@ -1,15 +1,24 @@
-import { StrictMode, useState } from 'react';
+import { lazy, StrictMode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoginForm } from './features/auth/LoginForm';
 import { LogoutButton } from './features/auth/LogoutButton';
 import { SessionProvider, useSession } from './features/auth/SessionContext';
-import { HistoryView } from './features/history/HistoryView';
-import { ImportView } from './features/imports/ImportView';
-import { MonthlyView } from './features/monthly/MonthlyView';
 import './style.css';
 
 const queryClient = new QueryClient();
+
+// Route-level views are code-split so heavy dependencies (e.g. the history
+// charts) are only downloaded when the view is opened.
+const HistoryView = lazy(() =>
+  import('./features/history/HistoryView').then((m) => ({ default: m.HistoryView })),
+);
+const ImportView = lazy(() =>
+  import('./features/imports/ImportView').then((m) => ({ default: m.ImportView })),
+);
+const MonthlyView = lazy(() =>
+  import('./features/monthly/MonthlyView').then((m) => ({ default: m.MonthlyView })),
+);
 
 function AuthenticatedApp() {
   const [view, setView] = useState<'monthly' | 'cards' | 'history' | 'imports'>('monthly');
@@ -73,16 +82,18 @@ function AuthenticatedApp() {
         )}
       </div>
 
-      {view === 'imports' ? <ImportView openMonth={openMonth} /> : monthlyView ? (
-        month ? (
-          <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
-            cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
+      <Suspense fallback={<p role="status">Carregando visualização…</p>}>
+        {view === 'imports' ? <ImportView openMonth={openMonth} /> : monthlyView ? (
+          month ? (
+            <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
+              cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
+          ) : (
+            <p role="status">Selecione um mês.</p>
+          )
         ) : (
-          <p role="status">Selecione um mês.</p>
-        )
-      ) : (
-        <HistoryView openMonth={openMonth} />
-      )}
+          <HistoryView openMonth={openMonth} />
+        )}
+      </Suspense>
     </>
   );
 }
