@@ -9,7 +9,7 @@
 | D05 | Opaque cookie sessions | Easy revocation and same-origin deployment; no JWT infrastructure |
 | D06 | Synthetic-only unauthed foundation | Prove integration without exposing real data; auth gates real ingestion |
 | D07 | Generated API types, one contract owner | Reduce divergence between parallel workers |
-| D08 | Three isolated workers maximum | Bound coordination overhead; review between integration increments |
+| D08 | Six isolated implementation workers maximum | Bound coordination overhead; review between integration increments (raised from three in `5efb715`) |
 | D09 | Revised bills require review | Avoid destroying manual edits or conflating legitimate duplicates |
 | D10 | Real statements stay outside Git | Financial privacy; synthetic fixtures are independently specified |
 

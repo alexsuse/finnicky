@@ -139,6 +139,8 @@ class SourceDocument(Base):
     original_filename: Mapped[str]
     file_size_bytes: Mapped[int] = mapped_column(Integer)
     adapter_version: Mapped[str]
+    # Newest adapter that re-parsed these bytes without replacing the stored draft.
+    retry_adapter_version: Mapped[str | None] = mapped_column(default=None)
     status: Mapped[str]
     warnings_json: Mapped[str]
     statement_id: Mapped[str | None] = mapped_column(

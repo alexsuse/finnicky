@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pdfplumber
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from app.storage.models import (
     Account,
     Card,
     Category,
+    CategoryOverride,
     ImportRun,
     ImportRunFile,
     SourceDocument,
@@ -30,12 +31,13 @@ from app.storage.models import (
     Transaction,
 )
 
-ADAPTER_VERSION = "itau-v1"
+ADAPTER_VERSION = "itau-v2"
 DEFAULT_MAX_PDF_BYTES = 25 * 1024 * 1024
 DEFAULT_MAX_PDF_PAGES = 200
 DEFAULT_MAX_FILES_PER_RUN = 100
 
-_BRL_NUMBER_RE = re.compile(r"^\s*(-?)(\d[\d.]*),(\d{2})\s*$")
+_BRL_NUMBER_RE = re.compile(r"^\s*([-−–]?)\s*(\d[\d.]*),(\d{2})\s*$")
+_IOF_WORD_RE = re.compile(r"\biof\b", re.IGNORECASE)
 
 
 class InboxNotReadyError(RuntimeError):
@@ -59,7 +61,7 @@ def parse_optional_centavos(text: str | None) -> int | None:
     sign, whole, frac = match.groups()
     digits = f"{whole.replace('.', '')}{frac}"
     value = int(digits)
-    return -value if sign == "-" else value
+    return -value if sign else value
 
 
 def _ensure_account_and_default_category(session: Session, draft: BillImportDraft) -> Category:
@@ -82,8 +84,9 @@ def _ensure_account_and_default_category(session: Session, draft: BillImportDraf
     return unassigned
 
 
-def _default_category_id(session: Session, kind: str) -> str:
-    if kind == "iof" and session.get(Category, "tax") is not None:
+def _default_category_id(session: Session, kind: str, description: str = "") -> str:
+    is_iof = kind == "iof" or (kind == "refund" and _IOF_WORD_RE.search(description))
+    if is_iof and session.get(Category, "tax") is not None:
         return "tax"
     if kind == "fee" and session.get(Category, "fees") is not None:
         return "fees"
@@ -116,6 +119,25 @@ def _compute_warnings_and_status(draft: BillImportDraft) -> tuple[list[dict], st
     return warnings, status
 
 
+def _has_manual_edits(session: Session, statement_id: str, sha256: str) -> bool:
+    override = (
+        select(CategoryOverride.transaction_id)
+        .join(Transaction, Transaction.id == CategoryOverride.transaction_id)
+        .where(Transaction.statement_id == statement_id)
+    )
+    # Cards created from this document, including ones without transactions.
+    assigned_card = select(Card.id).where(
+        or_(
+            Card.id.in_(
+                select(Transaction.card_id).where(Transaction.statement_id == statement_id)
+            ),
+            Card.source_key.startswith(f"{sha256}:", autoescape=True),
+        ),
+        or_(Card.holder_id.is_not(None), Card.is_virtual),
+    )
+    return bool(session.scalar(select(or_(override.exists(), assigned_card.exists()))))
+
+
 def persist_draft(
     session: Session,
     *,
@@ -125,6 +147,7 @@ def persist_draft(
     original_filename: str,
     file_size_bytes: int,
     adapter_version: str = ADAPTER_VERSION,
+    retry_document_id: str | None = None,
 ) -> tuple[SourceDocument, Statement | None, list[dict], str]:
     """Persist a parsed BillImportDraft atomically within the caller's transaction."""
     _ensure_account_and_default_category(session, draft)
@@ -136,17 +159,43 @@ def persist_draft(
         )
     )
     now = datetime.now(UTC)
-
-    if existing_stmt is not None:
-        warnings = [
-            {
-                "code": "duplicate_statement_key",
-                "message": (
-                    "A different file for an existing statement was detected and requires review"
-                ),
-                "source_page": None,
-            }
-        ]
+    warnings, status = _compute_warnings_and_status(draft)
+    retry_doc = session.get(SourceDocument, retry_document_id) if retry_document_id else None
+    if retry_doc is not None:
+        if retry_doc.sha256 != draft.content_sha256 or retry_doc.status == "accepted":
+            raise ValueError("Invalid import retry")
+        if retry_doc.statement_id is None and existing_stmt is not None:
+            # A failed or duplicate document whose new parse lands on an existing statement
+            # becomes an explicit duplicate for review, like a first import would.
+            warnings = [_duplicate_statement_warning()]
+            retry_doc.adapter_version = adapter_version
+            retry_doc.retry_adapter_version = None
+            retry_doc.status = "needs_review"
+            retry_doc.warnings_json = json.dumps(warnings)
+            session.flush()
+            return retry_doc, None, warnings, "needs_review"
+        if (
+            warnings
+            or (
+                existing_stmt is not None
+                and (
+                    existing_stmt.id != retry_doc.statement_id
+                    or existing_stmt.status != "needs_review"
+                    or _has_manual_edits(session, existing_stmt.id, retry_doc.sha256)
+                )
+            )
+            or (existing_stmt is None and retry_doc.statement_id is not None)
+        ):
+            # Keep the previous draft and its review state. Accepted data is never replaced.
+            # Record the attempt so the same adapter does not re-parse these bytes every scan.
+            retry_doc.retry_adapter_version = adapter_version
+            session.flush()
+            previous = (
+                session.get(Statement, retry_doc.statement_id) if retry_doc.statement_id else None
+            )
+            return retry_doc, previous, json.loads(retry_doc.warnings_json), retry_doc.status
+    elif existing_stmt is not None:
+        warnings = [_duplicate_statement_warning()]
         doc = SourceDocument(
             id=str(uuid4()),
             run_id=run_id,
@@ -164,25 +213,39 @@ def persist_draft(
         session.flush()
         return doc, None, warnings, "needs_review"
 
-    warnings, status = _compute_warnings_and_status(draft)
-
     card_id_by_source_key: dict[str, str] = {}
     for draft_card in draft.cards:
         # The adapter has no stable card identifier across statements.
-        card = Card(
-            id=str(uuid4()),
-            account_id=draft.account_source_key,
-            source_key=f"{draft.content_sha256}:{draft_card.source_key}",
-            last4=draft_card.last4,
-            holder_id=None,
-            printed_holder=draft_card.printed_holder,
+        source_key = f"{draft.content_sha256}:{draft_card.source_key}"
+        card = (
+            session.scalar(
+                select(Card).where(
+                    Card.account_id == draft.account_source_key,
+                    Card.source_key == source_key,
+                )
+            )
+            if retry_doc is not None
+            else None
         )
-        session.add(card)
+        if card is None:
+            card = Card(
+                id=str(uuid4()),
+                account_id=draft.account_source_key,
+                source_key=source_key,
+                last4=draft_card.last4,
+                holder_id=None,
+                printed_holder=draft_card.printed_holder,
+            )
+            session.add(card)
+        elif card.holder_id is not None or card.is_virtual:
+            raise ValueError("Cannot replace a manually assigned card")  # guarded above
+        else:
+            card.last4 = draft_card.last4
+            card.printed_holder = draft_card.printed_holder
         card_id_by_source_key[draft_card.source_key] = card.id
     session.flush()
 
-    statement = Statement(
-        id=str(uuid4()),
+    fields = dict(
         account_id=draft.account_source_key,
         source_key=draft.due_date.isoformat(),
         due_date=draft.due_date,
@@ -196,7 +259,23 @@ def persist_draft(
         adjustment_explanation=draft.adjustment_explanation,
         card_subtotals_json=json.dumps([c.model_dump() for c in draft.cards]),
     )
-    session.add(statement)
+    if existing_stmt is None:
+        statement = Statement(id=str(uuid4()), **fields)
+        session.add(statement)
+    else:
+        statement = existing_stmt
+        session.execute(delete(Transaction).where(Transaction.statement_id == statement.id))
+        # Unedited cards from the previous parse that the new parse no longer prints.
+        session.execute(
+            delete(Card).where(
+                Card.source_key.startswith(f"{draft.content_sha256}:", autoescape=True),
+                Card.id.not_in(list(card_id_by_source_key.values())),
+                Card.holder_id.is_(None),
+                Card.is_virtual.is_(False),
+            )
+        )
+        for key, value in fields.items():
+            setattr(statement, key, value)
     session.flush()
 
     for draft_tx in draft.transactions:
@@ -214,7 +293,7 @@ def persist_draft(
             description=draft_tx.description,
             amount_centavos=draft_tx.amount_centavos,
             kind=draft_tx.kind,
-            category_id=_default_category_id(session, draft_tx.kind),
+            category_id=_default_category_id(session, draft_tx.kind, draft_tx.description),
             installment_current=draft_tx.installment_current,
             installment_total=draft_tx.installment_total,
             source_page=draft_tx.source_page,
@@ -226,22 +305,73 @@ def persist_draft(
         )
         session.add(tx)
 
-    doc = SourceDocument(
+    doc = retry_doc or SourceDocument(
         id=str(uuid4()),
         run_id=run_id,
         sha256=draft.content_sha256,
         archive_key=archive_key,
         original_filename=original_filename,
         file_size_bytes=file_size_bytes,
-        adapter_version=adapter_version,
-        status=status,
-        warnings_json=json.dumps(warnings),
-        statement_id=statement.id,
         created_at=now,
     )
+    doc.adapter_version = adapter_version
+    doc.retry_adapter_version = None
+    doc.status = status
+    doc.warnings_json = json.dumps(warnings)
+    doc.statement_id = statement.id
     session.add(doc)
     session.flush()
     return doc, statement, warnings, status
+
+
+def _duplicate_statement_warning() -> dict:
+    return {
+        "code": "duplicate_statement_key",
+        "message": "A different file for an existing statement was detected and requires review",
+        "source_page": None,
+    }
+
+
+def _mark_retry_attempted(session: Session, document_id: str) -> None:
+    document = session.get(SourceDocument, document_id)
+    if document is not None and document.status != "accepted":
+        document.retry_adapter_version = ADAPTER_VERSION
+
+
+def _persist_scanned_file(
+    session: Session,
+    *,
+    draft: BillImportDraft,
+    run_id: str,
+    archive_key: str,
+    filename: str,
+    sha256: str,
+    file_size_bytes: int,
+    retry_document_id: str | None,
+) -> None:
+    doc, statement, warnings, status = persist_draft(
+        session,
+        draft=draft,
+        run_id=run_id,
+        archive_key=archive_key,
+        original_filename=filename,
+        file_size_bytes=file_size_bytes,
+        adapter_version=ADAPTER_VERSION,
+        retry_document_id=retry_document_id,
+    )
+    session.add(
+        ImportRunFile(
+            id=str(uuid4()),
+            run_id=run_id,
+            source_document_id=doc.id,
+            statement_id=statement.id if statement else None,
+            filename=filename,
+            sha256=sha256,
+            status=status,
+            warnings_json=json.dumps(warnings),
+            message=None,
+        )
+    )
 
 
 def _record_failed_run_file(
@@ -392,7 +522,11 @@ def run_inbox_scan(
                 existing_doc = session.scalar(
                     select(SourceDocument).where(SourceDocument.sha256 == sha256)
                 )
-            if existing_doc is not None:
+            if existing_doc is not None and (
+                existing_doc.status == "accepted"
+                or ADAPTER_VERSION
+                in (existing_doc.adapter_version, existing_doc.retry_adapter_version)
+            ):
                 with Session(engine) as session, session.begin():
                     session.add(
                         ImportRunFile(
@@ -441,6 +575,19 @@ def run_inbox_scan(
                     data, source_key=entry.name, account_source_key=account_source_key
                 )
             except Exception:
+                if existing_doc is not None:
+                    with Session(engine) as session, session.begin():
+                        _mark_retry_attempted(session, existing_doc.id)
+                        _record_failed_run_file(
+                            session,
+                            run_id=run_id,
+                            filename=entry.name,
+                            code="parse_error",
+                            message="Failed to parse PDF statement",
+                            sha256=sha256,
+                            source_document_id=existing_doc.id,
+                        )
+                    continue
                 doc_id = str(uuid4())
                 warnings = [
                     {
@@ -481,28 +628,33 @@ def run_inbox_scan(
                     )
                 continue
 
-            with Session(engine) as session, session.begin():
-                doc, statement, warnings, status = persist_draft(
-                    session,
-                    draft=draft,
-                    run_id=run_id,
-                    archive_key=archive_key,
-                    original_filename=entry.name,
-                    file_size_bytes=len(data),
-                )
-                session.add(
-                    ImportRunFile(
-                        id=str(uuid4()),
+            try:
+                with Session(engine) as session, session.begin():
+                    _persist_scanned_file(
+                        session,
+                        draft=draft,
                         run_id=run_id,
-                        source_document_id=doc.id,
-                        statement_id=statement.id if statement else None,
+                        archive_key=archive_key,
                         filename=entry.name,
                         sha256=sha256,
-                        status=status,
-                        warnings_json=json.dumps(warnings),
-                        message=None,
+                        file_size_bytes=len(data),
+                        retry_document_id=existing_doc.id if existing_doc is not None else None,
                     )
-                )
+            except Exception:
+                # One file must not abort the scan; its transaction was rolled back.
+                with Session(engine) as session, session.begin():
+                    if existing_doc is not None:
+                        _mark_retry_attempted(session, existing_doc.id)
+                    _record_failed_run_file(
+                        session,
+                        run_id=run_id,
+                        filename=entry.name,
+                        code="persist_error",
+                        message="Failed to save the parsed statement",
+                        sha256=sha256,
+                        source_document_id=existing_doc.id if existing_doc is not None else None,
+                    )
+                continue
 
         with Session(engine) as session, session.begin():
             run = session.get(ImportRun, run_id)

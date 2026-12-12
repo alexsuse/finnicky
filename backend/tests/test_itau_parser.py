@@ -126,8 +126,8 @@ def test_alternate_compact_summary() -> None:
                 (315, 800, [
                     "Totaldafaturaanterior 50,00",
                     "Pagamentoefetuado 05/01/2027 -40,00",
-                    "lLancamentosatuais 125,00",
-                    "=Totaldestafatura 135,00",
+                    "lLancamentosatuais 110,00",
+                    "=Totaldestafatura 120,00",
                 ]),
                 (35, 650, ["Parcelamentodefatura"]),
             ],
@@ -136,15 +136,17 @@ def test_alternate_compact_summary() -> None:
                     "Lancamentos:Comprasesaques",
                     "Carla Teste(final3003)",
                     "05/12 Compra Sintetica",
+                    "06/12 Estorno Nacional",
                     "Lancamentosnocartao(final3003)",
                 ]),
-                (320, 728, ["100,00", "100,00"]),
+                (320, 728, ["100,00", "- 5,00", "95,00"]),
                 (370, 760, [
                     "Lancamentosinternacionais",
                     "Carla Teste(final3003)",
                     "06/12 Compra Internacional",
+                    "07/12 Estorno Internacional",
                 ]),
-                (540, 728, ["20,00"]),
+                (540, 728, ["20,00", "- 10,00"]),
             ],
             [
                 (120, 760, [
@@ -160,12 +162,16 @@ def test_alternate_compact_summary() -> None:
     draft = parse_itau_pdf_bytes(pdf, source_key="synthetic-compact.pdf")
     assert draft.previous_balance_centavos == 5000
     assert draft.payments_centavos == 4000
-    assert draft.amount_due_centavos == 13500
-    assert [row.amount_centavos for row in draft.transactions] == [10000, 2000, 500]
+    assert draft.amount_due_centavos == 12000
+    assert [row.amount_centavos for row in draft.transactions] == [10000, -500, 2000, -1000, 500]
+    assert [row.kind for row in draft.transactions] == [
+        "purchase", "refund", "purchase", "refund", "iof",
+    ]
     assert len(draft.cards) == 1
-    assert draft.cards[0].domestic_subtotal_centavos == 10000
+    assert draft.cards[0].domestic_subtotal_centavos == 9500
     assert draft.transactions[-1].kind == "iof"
     assert draft.transactions[-1].card_source_key == draft.cards[0].source_key
+    assert draft.transactions[-1].raw_date == ""
     assert draft.warnings == []
 
 
@@ -193,3 +199,38 @@ def test_reconcile_only_domestic_card_rows(subtotal: str, warning_count: int) ->
     assert [warning.code for warning in draft.warnings] == [
         "reconciliation_mismatch"
     ] * warning_count
+
+
+def test_signs_merchant_dashes_and_iof_words() -> None:
+    pdf_bytes = _build_synthetic_pdf(
+        [[(35, 800, [
+            "SYNTHETIC TEST DATA - SIGNS",
+            "Vencimento: 10/01/2027",
+            "Total da fatura: 17,00",
+            "Carla Teste (final 3003)",
+            # A dash in the merchant name, then a wide gap before the amount: not a sign.
+            "05/12 Loja Sintetica -          12,00",
+            # A minus printed one space before the amount: a refund.
+            "06/12 Estorno Sintetico - 2,00",
+            "07/12 BIOFARMA SINTETICA 10,00",
+            "Lancamentos internacionais",
+            "08/12 BIOFARMA SINTETICA - 3,00",
+            "Valor original: - 0,60 USD",
+            "Dolar de conversao: 5,00",
+        ])]]
+    )
+
+    draft = parse_itau_pdf_bytes(pdf_bytes, source_key="synthetic-signs.pdf")
+
+    rows = [(t.description, t.amount_centavos, t.kind) for t in draft.transactions]
+    assert rows == [
+        ("Loja Sintetica -", 1200, "purchase"),
+        ("Estorno Sintetico", -200, "refund"),
+        ("BIOFARMA SINTETICA", 1000, "purchase"),
+        ("BIOFARMA SINTETICA", -300, "refund"),
+    ]
+    international = draft.transactions[-1]
+    assert international.original_amount_text == "-0,60"
+    assert international.original_currency == "USD"
+    assert international.conversion_rate_text == "5,00"
+    assert draft.warnings == []

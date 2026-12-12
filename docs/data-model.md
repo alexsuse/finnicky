@@ -13,7 +13,7 @@ All foreign keys are enforced. Deletion/replacement requires an explicit import 
 | Statement | id, account_id, source_key, due_date, month, amount_due, previous_balance, payments, adjustments, status | Unique account + source_key; month follows due date; amounts in centavos |
 | Transaction | id, statement_id, card_id nullable, source_row_key, raw_date, purchase_date nullable, description, amount, kind, category_id, installment_current/total nullable, source_page | Unique statement + source_row_key; preserve identical legitimate purchases |
 | ImportRun (planned) | id, started/finished timestamps, status | Serial scanner execution; interrupted runs detectable |
-| SourceDocument (planned) | id, run_id, sha256, archive_key, adapter_version, status, warnings, statement_id nullable | Unique SHA-256; immutable source; no user-supplied archive path |
+| SourceDocument | id, run_id, sha256, archive_key, adapter_version (produced the stored draft), retry_adapter_version nullable (newest adapter that re-parsed without replacing it), status, warnings, statement_id nullable | Unique SHA-256; immutable source; no user-supplied archive path |
 | CategoryOverride (planned) | transaction_id, category_id, updated_at | Manual override separate from extracted suggestion |
 | Session (planned) | token_hash, expires_at, revoked_at | Never store raw session tokens |
 | OwnerCredential (planned) | singleton id, password_hash | No plaintext password |

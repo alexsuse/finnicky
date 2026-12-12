@@ -34,6 +34,12 @@ unconfirmed printed names by the corresponding card ID.
 - POST /api/import-runs: start a scan of the configured folder and return 202 with a run
   ID. GET /api/import-runs/{id}: run status, file statuses, warnings, original document
   IDs, and report months for accepted statements.
+  When the parser version changes, the scanner retries the same archived bytes for
+  failed or flagged files still in the inbox, once per parser version. A successful
+  retry can resolve an untouched draft; a retried file that now matches another
+  statement becomes a duplicate for review. Accepted statements and drafts with manual
+  edits (category overrides, cardholder or virtual labels) are preserved. A file that
+  fails to save is reported as failed without stopping the rest of the scan.
 - PATCH /api/transactions/{id}/category: category ID; save durable override; return row.
 - PATCH /api/cards/{id}/cardholder: holder ID or null; set `is_virtual: true` with a
   null holder to explicitly label a virtual card. Returns the updated card.

@@ -1,7 +1,37 @@
 """Two-column reading-order extraction for Itaú PDF statements."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
+
+_SIGN_WORDS = frozenset("-−–")
+_AMOUNT_WORD_RE = re.compile(r"^\d[\d.]*,\d{2}$")
+
+
+def _join_words(line_words: list[dict[str, Any]]) -> str:
+    """Join words with spaces, attaching a minus sign printed right next to an amount.
+
+    A sign separated from its amount by at most about one space is part of the
+    number ("- 5,00" -> "-5,00"). A dash followed by a wider gap stays text.
+    """
+    parts: list[str] = []
+    attach_next = False
+    for index, word in enumerate(line_words):
+        text = str(word["text"]).strip()
+        if not text:
+            continue
+        if attach_next:
+            parts[-1] += text
+            attach_next = False
+            continue
+        parts.append(text)
+        if text in _SIGN_WORDS and index + 1 < len(line_words):
+            nxt = line_words[index + 1]
+            gap = float(nxt["x0"]) - float(word["x1"])
+            height = float(word["bottom"]) - float(word["top"])
+            if _AMOUNT_WORD_RE.match(str(nxt["text"]).strip()) and gap <= 0.5 * height:
+                attach_next = True
+    return " ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -39,7 +69,7 @@ def _group_words_into_lines(
     result: list[PageLine] = []
     for line_words in lines:
         line_words.sort(key=lambda w: float(w["x0"]))
-        text = " ".join(str(w["text"]).strip() for w in line_words if str(w["text"]).strip())
+        text = _join_words(line_words)
         if text:
             result.append(
                 PageLine(

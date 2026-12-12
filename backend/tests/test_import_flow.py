@@ -1,14 +1,133 @@
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from reportlab.pdfgen.canvas import Canvas
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.cli import set_owner_password
+from app.imports import service
+from app.imports.contracts import DraftCard, DraftWarning
 from app.main import create_app
 from app.storage.database import make_engine
+from app.storage.models import Card, ImportRun, ImportRunFile, SourceDocument, Statement
+
+
+@pytest.mark.parametrize("manual_edit", [False, True])
+def test_reparse_review_document_after_adapter_upgrade(tmp_path, monkeypatch, manual_edit):
+    engine = make_engine(tmp_path / "test.sqlite3")
+    config = Config("alembic.ini")
+    config.attributes["engine"] = engine
+    command.upgrade(config, "head")
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    archive = tmp_path / "archive"
+    fixture = Path(__file__).parent / "fixtures" / "synthetic" / "layout-exercise.pdf"
+    (inbox / "synthetic.pdf").write_bytes(fixture.read_bytes())
+    parse = service.parse_itau_pdf_bytes
+
+    def old_parser(*args, **kwargs):
+        draft = parse(*args, **kwargs)
+        draft.warnings.append(DraftWarning(code="synthetic_test", message="Synthetic warning"))
+        return draft
+
+    with monkeypatch.context() as old:
+        old.setattr(service, "ADAPTER_VERSION", "synthetic-previous-adapter")
+        old.setattr(service, "parse_itau_pdf_bytes", old_parser)
+        service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session, session.begin():
+        document = session.scalars(select(SourceDocument)).one()
+        statement_id = document.statement_id
+        doc_id = document.id
+        assert document.status == "needs_review"
+        if manual_edit:
+            session.scalars(select(Card).order_by(Card.id)).first().is_virtual = True
+
+    run_id = service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        document = session.scalars(select(SourceDocument)).one()
+        statement = session.scalars(select(Statement)).one()
+        result = session.scalars(select(ImportRunFile).where(ImportRunFile.run_id == run_id)).one()
+        expected = "needs_review" if manual_edit else "accepted"
+        assert document.id == doc_id
+        assert document.statement_id == statement.id == statement_id
+        assert document.status == statement.status == result.status == expected
+        if manual_edit:
+            assert session.scalar(select(Card.id).where(Card.is_virtual)) is not None
+    engine.dispose()
+
+
+
+def _scan_setup(tmp_path):
+    engine = make_engine(tmp_path / "test.sqlite3")
+    config = Config("alembic.ini")
+    config.attributes["engine"] = engine
+    command.upgrade(config, "head")
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    fixture = Path(__file__).parent / "fixtures" / "synthetic" / "layout-exercise.pdf"
+    (inbox / "synthetic.pdf").write_bytes(fixture.read_bytes())
+    return engine, inbox, tmp_path / "archive"
+
+
+def test_retry_keeps_edited_card_without_rows_and_settles(tmp_path, monkeypatch):
+    engine, inbox, archive = _scan_setup(tmp_path)
+    parse = service.parse_itau_pdf_bytes
+
+    def old_parser(*args, **kwargs):
+        draft = parse(*args, **kwargs)
+        draft.cards.append(
+            DraftCard(source_key="card-9009-extra", last4="9009", printed_holder="Synthetic")
+        )
+        draft.warnings.append(DraftWarning(code="synthetic_test", message="Synthetic warning"))
+        return draft
+
+    with monkeypatch.context() as old:
+        old.setattr(service, "ADAPTER_VERSION", "synthetic-previous-adapter")
+        old.setattr(service, "parse_itau_pdf_bytes", old_parser)
+        service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session, session.begin():
+        card = session.scalars(select(Card).where(Card.source_key.endswith(":card-9009-extra")))
+        card.one().is_virtual = True
+
+    retry_run = service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    settled_run = service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        document = session.scalars(select(SourceDocument)).one()
+        assert document.status == "needs_review"
+        assert document.adapter_version == "synthetic-previous-adapter"
+        assert document.retry_adapter_version == service.ADAPTER_VERSION
+        assert session.get(ImportRun, retry_run).status == "completed"
+        retry_file = session.scalars(
+            select(ImportRunFile).where(ImportRunFile.run_id == retry_run)
+        ).one()
+        assert retry_file.status == "needs_review"
+        assert retry_file.statement_id == document.statement_id
+        settled_file = session.scalars(
+            select(ImportRunFile).where(ImportRunFile.run_id == settled_run)
+        ).one()
+        assert settled_file.status == "duplicate"
+    engine.dispose()
+
+
+def test_persist_error_is_recorded_without_aborting_scan(tmp_path, monkeypatch):
+    engine, inbox, archive = _scan_setup(tmp_path)
+
+    def failing_persist(*args, **kwargs):
+        raise ValueError("synthetic persistence failure")
+
+    monkeypatch.setattr(service, "persist_draft", failing_persist)
+    run_id = service.run_inbox_scan(engine, inbox_dir=inbox, archive_dir=archive)
+    with Session(engine) as session:
+        assert session.get(ImportRun, run_id).status == "completed"
+        result = session.scalars(select(ImportRunFile)).one()
+        assert result.status == "failed"
+        assert "persist_error" in result.warnings_json
+        assert session.scalars(select(Statement)).first() is None
+    engine.dispose()
 
 
 def test_synthetic_import_edit_and_archive(tmp_path):

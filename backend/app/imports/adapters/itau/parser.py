@@ -26,7 +26,7 @@ _AMOUNT_DUE_RE = re.compile(r"total\s+da\s+fatura\s*:\s*(-?\d[\d.]*,\d{2})", re.
 _CURRENT_TOTAL_RE = re.compile(
     r"total\s+lancamentos\s+atuais\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE
 )
-_COMPACT_AMOUNT_RE = re.compile(r"(-?\d[\d.]*,\d{2})$")
+_COMPACT_AMOUNT_RE = re.compile(r"([-−–]?\d[\d.]*,\d{2})$")
 _COMPACT_SUMMARY_LABELS = (
     "totaldafaturaanterior",
     "pagamentoefetuado",
@@ -36,23 +36,25 @@ _COMPACT_SUMMARY_LABELS = (
 
 _CARD_HEADER_RE = re.compile(r"^(.+?)\s*\(\s*final\s*(\d{4})\s*\)$", re.IGNORECASE)
 _CARD_SUBTOTAL_RE = re.compile(
-    r"lancamentos\s*no\s*cartao\s*\(\s*final\s*(\d{4})\s*\)\s*:?\s*(-?\d[\d.]*,\d{2})",
+    r"lancamentos\s*no\s*cartao\s*\(\s*final\s*(\d{4})\s*\)\s*:?\s*([-−–]?\d[\d.]*,\d{2})",
     re.IGNORECASE,
 )
 
 _ORIG_AMOUNT_RE = re.compile(
-    r"valor\s+original\s*:\s*(-?\d[\d.]*,\d{2})\s+([A-Z]{3})", re.IGNORECASE
+    r"valor\s+original\s*:\s*([-−–]?\d[\d.]*,\d{2})\s+([A-Z]{3})", re.IGNORECASE
 )
-_CONV_RATE_RE = re.compile(
-    r"dolar\s+de\s+conversao\s*:\s*(.+)$", re.IGNORECASE
-)
+# Matched against normalized text; the printed value is then taken from the raw line.
+_CONV_RATE_RE = re.compile(r"^dolar\s*de\s*conversao\b\s*:?\s*(?:r\s*\$\s*)?\d")
+_CONV_RATE_VALUE_RE = re.compile(r"(?:R\s*\$\s*)?\d[\d.]*(?:,\d+)?", re.IGNORECASE)
+_IOF_WORD_RE = re.compile(r"\biof\b")
 _IOF_RE = re.compile(
-    r"^(?:repasse\s*de\s*iof|iof)\s*(?:em\s*r\$)?\s*:?\s*(-?\d[\d.]*,\d{2})$",
+    r"^(?:repasse\s*de\s*iof|iof)\s*(?P<reais>em\s*r\$)?\s*:?\s*"
+    r"(?P<amount>[-−–]?\d[\d.]*,\d{2})$",
     re.IGNORECASE,
 )
 
 _TX_ROW_RE = re.compile(
-    r"^(\d{2}/\d{2}(?:/\d{4})?)\s+(.+?)\s+(-?\d[\d.]*,\d{2})$"
+    r"^(\d{2}/\d{2}(?:/\d{4})?)\s+(.+?)\s+([-−–]?\d[\d.]*,\d{2})$"
 )
 _INSTALLMENT_SUFFIX_RE = re.compile(r"^(.+?)\s+(\d{2})/(\d{2})$")
 
@@ -76,7 +78,8 @@ def _normalize(text: str) -> str:
 
 
 def _parse_brl_centavos(value_text: str) -> int:
-    cleaned = value_text.strip().replace(".", "").replace(",", "")
+    cleaned = "".join(value_text.split()).translate(str.maketrans("−–", "--"))
+    cleaned = cleaned.replace(".", "").replace(",", "")
     return int(cleaned)
 
 
@@ -109,7 +112,7 @@ def _classify_kind(description: str, amount_centavos: int) -> str:
     if amount_centavos < 0:
         return "refund"
     norm = _normalize(description)
-    if "iof" in norm:
+    if _IOF_WORD_RE.search(norm):
         return "iof"
     if any(kw in norm for kw in ("tarifa", "anuidade", "juros", "multa", "encargo")):
         return "fee"
@@ -240,32 +243,55 @@ def parse_itau_pdf_bytes(
                 subtotal_pages[card.source_key] = line.page_number
             continue
 
-        if in_international_section and last_intl_tx_index is not None:
-            if m := _ORIG_AMOUNT_RE.search(raw):
-                transactions[last_intl_tx_index].original_amount_text = m.group(1)
-                transactions[last_intl_tx_index].original_currency = m.group(2).upper()
-                continue
-            if m := _CONV_RATE_RE.search(norm):
-                rate_idx = raw.find(":")
-                rate_text = raw[rate_idx + 1 :].strip() if rate_idx != -1 else m.group(1).strip()
-                transactions[last_intl_tx_index].conversion_rate_text = rate_text
-                continue
+        if in_international_section:
             if m := _IOF_RE.search(norm):
-                iof_amount = _parse_brl_centavos(m.group(1))
-                parent_tx = transactions[last_intl_tx_index]
+                iof_amount = _parse_brl_centavos(m["amount"])
+                parent_tx = (
+                    transactions[last_intl_tx_index]
+                    if last_intl_tx_index is not None and not m["reais"]
+                    else None
+                )
+                if current_card_key is None:
+                    warnings.append(
+                        DraftWarning(
+                            code="unmatched_international_iof",
+                            message="Printed IOF has no matching international card context",
+                            source_page=line.page_number,
+                        )
+                    )
                 transactions.append(
                     DraftTransaction(
                         source_row_key=f"p{line.page_number}-c{line.column}-r{row_idx}-iof",
-                        card_source_key=parent_tx.card_source_key,
-                        raw_date=parent_tx.raw_date,
-                        purchase_date=parent_tx.purchase_date,
+                        card_source_key=current_card_key,
+                        raw_date=parent_tx.raw_date if parent_tx else "",
+                        purchase_date=parent_tx.purchase_date if parent_tx else None,
                         description="Repasse de IOF",
                         amount_centavos=iof_amount,
-                        kind="iof",
+                        kind="refund" if iof_amount < 0 else "iof",
                         source_page=line.page_number,
                     )
                 )
                 continue
+            if last_intl_tx_index is not None:
+                if m := _ORIG_AMOUNT_RE.search(raw):
+                    transactions[last_intl_tx_index].original_amount_text = m.group(1)
+                    transactions[last_intl_tx_index].original_currency = m.group(2).upper()
+                    continue
+                if _CONV_RATE_RE.search(norm):
+                    after_label = raw.split(":", 1)[1] if ":" in raw else raw
+                    if value := _CONV_RATE_VALUE_RE.search(after_label):
+                        transactions[last_intl_tx_index].conversion_rate_text = (
+                            after_label[value.start() :].strip()
+                        )
+                        continue
+                    warnings.append(
+                        DraftWarning(
+                            code="unparsed_conversion_rate",
+                            message="A printed conversion rate could not be read",
+                            source_page=line.page_number,
+                        )
+                    )
+                    continue
 
         if m := _TX_ROW_RE.match(raw):
             raw_date = m.group(1)
@@ -297,7 +323,8 @@ def parse_itau_pdf_bytes(
             transactions.append(tx)
             if card_key is not None and not in_international_section:
                 domestic_spending[card_key] = domestic_spending.get(card_key, 0) + amount_centavos
-            if in_international_section and kind == "purchase":
+            is_iof_row = _IOF_WORD_RE.search(_normalize(desc)) is not None
+            if in_international_section and kind in {"purchase", "refund"} and not is_iof_row:
                 last_intl_tx_index = len(transactions) - 1
             else:
                 last_intl_tx_index = None

@@ -16,3 +16,4 @@ data/
 playwright-report/
 test-results/
 *.tsbuildinfo
+.claude/worktrees/
