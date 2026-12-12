@@ -234,3 +234,32 @@ def test_signs_merchant_dashes_and_iof_words() -> None:
     assert international.original_currency == "USD"
     assert international.conversion_rate_text == "5,00"
     assert draft.warnings == []
+
+
+def test_unlabelled_original_amount_lines_and_iof_reversal() -> None:
+    pdf_bytes = _build_synthetic_pdf(
+        [[(35, 800, [
+            "SYNTHETIC TEST DATA - INTERNATIONAL",
+            "Vencimento: 10/01/2027",
+            "Total da fatura: 54,00",
+            "Carla Teste (final 3003)",
+            "Lancamentos internacionais",
+            "DATA ESTABELECIMENTO US$ R$",
+            "08/12 LOJA SINTETICA 60,00",
+            "CIDADE SINTETICA 10,00 EUR 11,00",
+            "Dolar de conversao R$ 5,45",
+            "09/12 ESTORNO SINTETICO DE IOF -6,00",
+            "1,10 -1,10",
+            "DolardeconversaoR$5,45",
+        ])]]
+    )
+
+    draft = parse_itau_pdf_bytes(pdf_bytes, source_key="synthetic-international.pdf")
+
+    purchase, reversal = draft.transactions
+    assert (purchase.original_amount_text, purchase.original_currency) == ("10,00", "EUR")
+    assert purchase.conversion_rate_text == "R$ 5,45"
+    assert (reversal.kind, reversal.amount_centavos) == ("refund", -600)
+    assert reversal.original_amount_text is None
+    assert reversal.conversion_rate_text == "R$5,45"
+    assert draft.warnings == []

@@ -7,7 +7,7 @@ were handled in order in the coordinator checkout.
 | --- | --- | --- | --- | --- |
 | FND-01 | Spec, contracts, fixtures, runnable demo | — | Shared foundation | Verified on synthetic fixtures |
 | AUTH-01 | Owner setup, sessions, CSRF, access enforcement | FND-01 | Auth/API | Verified locally |
-| ING-01 | Itaú layout parser to BillImportDraft | FND-01 | Adapter | Synthetic coverage verified; private sample pending |
+| ING-01 | Itaú layout parser to BillImportDraft | FND-01 | Adapter | Verified on synthetic fixtures and 4 private sample bills |
 | UI-01 | Monthly/history UX and responsive states | FND-01 | Monthly and history views | Integrated |
 | ING-02 | Safe folder scanner, archive, import persistence | AUTH-01, ING-01 | Import service and migration | Integrated |
 | DATA-01 | Categories, overrides, cardholder mapping | AUTH-01 | Finance API and storage | Integrated |
@@ -90,4 +90,13 @@ financial invariants. Fix findings and record final integrated check results.
   and ruff pass; `pnpm typecheck`, `pnpm build`, and 1 Playwright test pass. The
   test client now uses `httpx2`, which removed the Starlette deprecation warning.
   `.gitattributes` marks PDFs binary so Windows autocrlf cannot corrupt fixtures.
-  Still open: ING-01 private-sample validation and OPS-01 private HTTPS deployment.
+  Still open: OPS-01 private HTTPS deployment.
+- ING-01 private validation (2026-12-12): 4 privately held Itaú bills (6 pages, 4 cards
+  each) parsed with no warnings, reconciled to the printed totals and per-card domestic
+  subtotals, imported as accepted into a throwaway database (deleted afterwards), and
+  rescanned as duplicates. Monthly reports matched printed current charges and amount due,
+  with category and card breakdowns summing to spending. Fixes found: unlabelled
+  "<place> <amount> <CUR> <US$>" original-amount lines, glued "DólardeconversãoR$" labels,
+  and conversion rates on IOF reversals (synthetic regression tests added). Only counts and
+  booleans were inspected; no private values are recorded. The printed US$ column and
+  purchase place are not stored (no contract field).

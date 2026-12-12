@@ -43,8 +43,14 @@ _CARD_SUBTOTAL_RE = re.compile(
 _ORIG_AMOUNT_RE = re.compile(
     r"valor\s+original\s*:\s*([-−–]?\d[\d.]*,\d{2})\s+([A-Z]{3})", re.IGNORECASE
 )
+# Itaú prints the original amount under an international row as
+# "<place> <amount> <CUR> <US$ amount>", without a label.
+_ORIG_AMOUNT_LINE_RE = re.compile(
+    r"^(?:.*?\s)?(?P<amount>[-−–]?\d[\d.]*,\d{2})\s+(?P<currency>[A-Za-z]{3})"
+    r"(?:\s+[-−–]?\d[\d.]*,\d{2})?$"
+)
 # Matched against normalized text; the printed value is then taken from the raw line.
-_CONV_RATE_RE = re.compile(r"^dolar\s*de\s*conversao\b\s*:?\s*(?:r\s*\$\s*)?\d")
+_CONV_RATE_RE = re.compile(r"^dolar\s*de\s*conversao\s*:?\s*(?:r\s*\$\s*)?\d")
 _CONV_RATE_VALUE_RE = re.compile(r"(?:R\s*\$\s*)?\d[\d.]*(?:,\d+)?", re.IGNORECASE)
 _IOF_WORD_RE = re.compile(r"\biof\b")
 _IOF_RE = re.compile(
@@ -273,9 +279,18 @@ def parse_itau_pdf_bytes(
                 )
                 continue
             if last_intl_tx_index is not None:
+                parent = transactions[last_intl_tx_index]
                 if m := _ORIG_AMOUNT_RE.search(raw):
-                    transactions[last_intl_tx_index].original_amount_text = m.group(1)
-                    transactions[last_intl_tx_index].original_currency = m.group(2).upper()
+                    parent.original_amount_text = m.group(1)
+                    parent.original_currency = m.group(2).upper()
+                    continue
+                if (
+                    parent.original_amount_text is None
+                    and not _TX_ROW_RE.match(raw)
+                    and (m := _ORIG_AMOUNT_LINE_RE.match(raw))
+                ):
+                    parent.original_amount_text = m["amount"]
+                    parent.original_currency = m["currency"].upper()
                     continue
                 if _CONV_RATE_RE.search(norm):
                     after_label = raw.split(":", 1)[1] if ":" in raw else raw
@@ -323,8 +338,9 @@ def parse_itau_pdf_bytes(
             transactions.append(tx)
             if card_key is not None and not in_international_section:
                 domestic_spending[card_key] = domestic_spending.get(card_key, 0) + amount_centavos
-            is_iof_row = _IOF_WORD_RE.search(_normalize(desc)) is not None
-            if in_international_section and kind in {"purchase", "refund"} and not is_iof_row:
+            # Purchases and refunds, including IOF reversals, carry their own printed
+            # original amount and conversion rate lines.
+            if in_international_section and kind in {"purchase", "refund"}:
                 last_intl_tx_index = len(transactions) - 1
             else:
                 last_intl_tx_index = None
