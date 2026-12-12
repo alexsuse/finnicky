@@ -83,3 +83,11 @@ financial invariants. Fix findings and record final integrated check results.
   the Python API artifacts with `scripts/export_contracts.py` and the frontend types
   with `pnpm generate:api`. Vite reported a large bundle warning, and Starlette
   emitted a TestClient dependency deprecation warning.
+- Itaú v2 hardening `fd1a0e9` (parser signs/IOF/conversion rates, once-per-version
+  retries with `retry_adapter_version`, per-file persist errors) after an independent
+  review of the uncommitted retry work; frontend route views lazy-loaded (`128ee68`)
+  so the build no longer warns about chunk size. Integrated checks: 36 backend tests
+  and ruff pass; `pnpm typecheck`, `pnpm build`, and 1 Playwright test pass. The
+  test client now uses `httpx2`, which removed the Starlette deprecation warning.
+  `.gitattributes` marks PDFs binary so Windows autocrlf cannot corrupt fixtures.
+  Still open: ING-01 private-sample validation and OPS-01 private HTTPS deployment.
