@@ -75,9 +75,10 @@ def test_category_override_persistence_and_reporting_consistency(finance_db, aut
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["id"] == "d1"
     assert body["category_id"] == "shopping"
-    assert body["category"] == "Compras"
+    assert body["transaction"]["id"] == "d1"
+    assert body["transaction"]["category_id"] == "shopping"
+    assert body["transaction"]["category"] == "Compras"
 
     # Durable override row exists
     with Session(finance_db) as db:

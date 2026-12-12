@@ -93,6 +93,8 @@ class Transaction(Base):
     raw_date: Mapped[str]
     purchase_date: Mapped[date | None] = mapped_column(Date)
     description: Mapped[str]
+    # app.finance.merchants.merchant_key(description); indexed for merchant-wide categories.
+    merchant_key: Mapped[str] = mapped_column(index=True)
     amount_centavos: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str]
     category_id: Mapped[str] = mapped_column(ForeignKey("categories.id"), index=True)
@@ -106,7 +108,18 @@ class Transaction(Base):
     conversion_rate_text: Mapped[str | None] = mapped_column(default=None)
 
 
+class MerchantCategory(Base):
+    """The category for every transaction whose merchant_key matches."""
+
+    __tablename__ = "merchant_categories"
+    merchant_key: Mapped[str] = mapped_column(primary_key=True)
+    category_id: Mapped[str] = mapped_column(ForeignKey("categories.id"), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CategoryOverride(Base):
+    """Legacy per-transaction override; superseded by MerchantCategory (CAT-02)."""
+
     __tablename__ = "category_overrides"
     transaction_id: Mapped[str] = mapped_column(
         ForeignKey("transactions.id"), primary_key=True

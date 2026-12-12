@@ -11,8 +11,8 @@ from app.api.schemas import (
     CardView,
     CategoriesResponse,
     CategoryUpdateRequest,
+    CategoryUpdateResult,
     CategoryView,
-    TransactionView,
 )
 from app.auth.security import get_db, require_csrf, require_session
 from app.finance.service import (
@@ -67,7 +67,7 @@ def create_cardholder(payload: CatalogName, db: Session = Depends(get_db)):
 
 @router.patch(
     "/transactions/{transaction_id}/category",
-    response_model=TransactionView,
+    response_model=CategoryUpdateResult,
 )
 def patch_transaction_category(
     transaction_id: str,
@@ -76,7 +76,12 @@ def patch_transaction_category(
     _session: AuthSession = Depends(require_csrf),
 ):
     try:
-        return update_transaction_category(db, transaction_id, payload.category_id)
+        row = update_transaction_category(db, transaction_id, payload.category_id)
+        # FND-02 transitional shape; CAT-02 makes this merchant-wide.
+        return CategoryUpdateResult(
+            transaction=row, merchant_key=row.merchant_key,
+            category_id=row.category_id, affected_transactions=1,
+        )
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     except InvalidReferenceError as exc:

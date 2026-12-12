@@ -274,6 +274,131 @@
         }
       }
     },
+    "/api/import-config": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Import Config",
+        "operationId": "import_config_api_import_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCapabilities"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import-uploads": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Upload",
+        "description": "Import one PDF sent as the raw request body (ING-03).",
+        "operationId": "upload_api_import_uploads_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Upload-Filename",
+            "in": "header",
+            "required": true,
+            "description": "Percent-encoded UTF-8 display filename; never used as a path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/import-runs/{run_id}": {
       "get": {
         "tags": [
@@ -645,7 +770,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TransactionView"
+                  "$ref": "#/components/schemas/CategoryUpdateResult"
                 }
               }
             }
@@ -1179,6 +1304,34 @@
         ],
         "title": "CategoryUpdateRequest"
       },
+      "CategoryUpdateResult": {
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionView"
+          },
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "affected_transactions": {
+            "type": "integer",
+            "title": "Affected Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transaction",
+          "merchant_key",
+          "category_id",
+          "affected_transactions"
+        ],
+        "title": "CategoryUpdateResult",
+        "description": "A category change applies to every transaction with the same merchant key."
+      },
       "CategoryView": {
         "properties": {
           "id": {
@@ -1234,6 +1387,34 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "ImportCapabilities": {
+        "properties": {
+          "folder_scan": {
+            "type": "boolean",
+            "title": "Folder Scan"
+          },
+          "upload": {
+            "type": "boolean",
+            "title": "Upload"
+          },
+          "max_file_bytes": {
+            "type": "integer",
+            "title": "Max File Bytes"
+          },
+          "max_pages": {
+            "type": "integer",
+            "title": "Max Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder_scan",
+          "upload",
+          "max_file_bytes",
+          "max_pages"
+        ],
+        "title": "ImportCapabilities"
       },
       "ImportFile": {
         "properties": {
@@ -1622,6 +1803,10 @@
             "type": "string",
             "title": "Description"
           },
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
           "amount_centavos": {
             "type": "integer",
             "title": "Amount Centavos"
@@ -1726,6 +1911,7 @@
           "raw_date",
           "purchase_date",
           "description",
+          "merchant_key",
           "amount_centavos",
           "kind",
           "category_id",

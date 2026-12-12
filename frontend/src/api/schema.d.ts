@@ -89,6 +89,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Config */
+        get: operations["import_config_api_import_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload
+         * @description Import one PDF sent as the raw request body (ING-03).
+         */
+        post: operations["upload_api_import_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/import-runs/{run_id}": {
         parameters: {
             query?: never;
@@ -311,6 +348,19 @@ export interface components {
             /** Category Id */
             category_id: string;
         };
+        /**
+         * CategoryUpdateResult
+         * @description A category change applies to every transaction with the same merchant key.
+         */
+        CategoryUpdateResult: {
+            transaction: components["schemas"]["TransactionView"];
+            /** Merchant Key */
+            merchant_key: string;
+            /** Category Id */
+            category_id: string;
+            /** Affected Transactions */
+            affected_transactions: number;
+        };
         /** CategoryView */
         CategoryView: {
             /** Id */
@@ -333,6 +383,17 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** ImportCapabilities */
+        ImportCapabilities: {
+            /** Folder Scan */
+            folder_scan: boolean;
+            /** Upload */
+            upload: boolean;
+            /** Max File Bytes */
+            max_file_bytes: number;
+            /** Max Pages */
+            max_pages: number;
         };
         /** ImportFile */
         ImportFile: {
@@ -475,6 +536,8 @@ export interface components {
             purchase_date: string | null;
             /** Description */
             description: string;
+            /** Merchant Key */
+            merchant_key: string;
             /** Amount Centavos */
             amount_centavos: number;
             /**
@@ -720,6 +783,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportStarted"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_config_api_import_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCapabilities"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_api_import_uploads_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Percent-encoded UTF-8 display filename; never used as a path. */
+                "X-Upload-Filename": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
                 };
             };
             /** @description Bad Request */
@@ -1064,7 +1228,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransactionView"];
+                    "application/json": components["schemas"]["CategoryUpdateResult"];
                 };
             };
             /** @description Bad Request */

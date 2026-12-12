@@ -23,6 +23,7 @@ def to_transaction_view(
         raw_date=row.raw_date,
         purchase_date=row.purchase_date,
         description=row.description,
+        merchant_key=row.merchant_key,
         amount_centavos=row.amount_centavos,
         kind=row.kind,
         category_id=cat.id,

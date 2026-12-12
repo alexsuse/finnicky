@@ -12,6 +12,8 @@
 | D08 | Six isolated implementation workers maximum | Bound coordination overhead; review between integration increments (raised from three in `5efb715`) |
 | D09 | Revised bills require review | Avoid destroying manual edits or conflating legitimate duplicates |
 | D10 | Real statements stay outside Git | Financial privacy; synthetic fixtures are independently specified |
+| D11 | Owner may upload chosen PDFs; inbox optional | Uploads send bytes, never server paths, through the scan's validation; revisit if multi-user |
+| D12 | Categories are merchant-wide, no per-row exceptions | Owner choice; conservative key (case, accents, whitespace) so rules never reach other merchants |
 
 Working choices to revisit before relevant issue: host machine/private-network setup,
 backup encryption/key recovery, revised-bill UX, and initial category taxonomy.

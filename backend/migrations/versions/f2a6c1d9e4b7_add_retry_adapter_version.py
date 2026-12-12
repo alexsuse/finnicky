@@ -14,5 +14,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("source_documents") as batch:
-        batch.drop_column("retry_adapter_version")
+    # Native DROP COLUMN (SQLite 3.35+): a batch rebuild would be blocked by referencing
+    # import_run_files rows and would drop the unnamed status CHECK constraint.
+    op.execute("ALTER TABLE source_documents DROP COLUMN retry_adapter_version")

@@ -29,6 +29,8 @@ cardholder, installment notation). Filter by category and cardholder. Label filt
 spending distinctly from the unfiltered statement amount due. Support category edits
 and explicit card-to-person assignment; unknown assignments remain visible. Show the
 titular as text on transactions and edit the assignment once in the card detail view.
+A category change applies to the merchant: every past and future transaction from the
+same merchant takes that category, and the UI says how many transactions changed.
 The card detail view displays spending and transactions for the selected card.
 
 Acceptance: totals agree with fixture expectations; refunds reduce spending; IOF
@@ -41,9 +43,9 @@ Open any imported month in detail. Missing months have null totals and a missing
 Acceptance: history totals match unfiltered detail and never hide gaps as zeroes.
 
 ## Import workflow
-Owner configures a backend folder, selects Scan folder, and reviews file-level results.
-The server scans PDF files in that configured folder; the browser cannot submit arbitrary
-server paths. Process sequentially. Provide accepted, needs-review, failed, and duplicate
+Owner chooses PDF files in the browser, or, when a backend folder is configured, selects
+Scan folder; then reviews file-level results. Uploads send file bytes only: the browser
+cannot submit server paths. Uploaded bills are kept in the local private archive. Process sequentially. Provide accepted, needs-review, failed, and duplicate
 outcomes. Identify unsupported layouts and unparsed candidate rows. Original files remain
 in private storage. No automatic publication of partially parsed bills.
 

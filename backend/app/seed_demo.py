@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.finance.merchants import merchant_key
 from app.storage.database import make_engine
 from app.storage.models import Account, Card, Cardholder, Category, Statement, Transaction
 
@@ -33,6 +34,8 @@ def seed(engine):
                 for field in ("due_date", "purchase_date"):
                     if values.get(field):
                         values[field] = date.fromisoformat(values[field])
+                if model is Transaction:
+                    values["merchant_key"] = merchant_key(values["description"])
                 session.add(model(**values))
             session.flush()
 

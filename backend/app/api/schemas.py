@@ -26,6 +26,7 @@ class TransactionView(BaseModel):
     raw_date: str
     purchase_date: date | None
     description: str
+    merchant_key: str
     amount_centavos: int
     kind: Literal["purchase", "fee", "iof", "refund"]
     category_id: str
@@ -70,6 +71,15 @@ class MonthlyHistory(BaseModel):
 
 class CategoryUpdateRequest(BaseModel):
     category_id: str = Field(min_length=1)
+
+
+class CategoryUpdateResult(BaseModel):
+    """A category change applies to every transaction with the same merchant key."""
+
+    transaction: TransactionView
+    merchant_key: str
+    category_id: str
+    affected_transactions: int
 
 
 class CardholderUpdateRequest(BaseModel):

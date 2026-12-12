@@ -16,6 +16,7 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.finance.merchants import merchant_key
 from app.imports.adapters.itau.parser import parse_itau_pdf_bytes
 from app.imports.archive import store_immutable_pdf
 from app.imports.contracts import BillImportDraft
@@ -291,6 +292,7 @@ def persist_draft(
             raw_date=draft_tx.raw_date,
             purchase_date=draft_tx.purchase_date,
             description=draft_tx.description,
+            merchant_key=merchant_key(draft_tx.description),
             amount_centavos=draft_tx.amount_centavos,
             kind=draft_tx.kind,
             category_id=_default_category_id(session, draft_tx.kind, draft_tx.description),
@@ -414,6 +416,186 @@ def _check_pdf_page_count(data: bytes, max_pages: int) -> None:
             raise ValueError("PDF exceeds maximum allowed page count")
 
 
+def import_pdf_bytes(
+    engine: Engine,
+    *,
+    run_id: str,
+    filename: str,
+    data: bytes,
+    archive_dir: Path,
+    account_source_key: str = "itau",
+    limits: ImportLimits | None = None,
+) -> None:
+    """Import one PDF's bytes into a run: validate, deduplicate, archive, parse, persist.
+
+    Shared by the folder scan and browser uploads. ``filename`` is display text only and
+    never becomes a path. Every outcome is recorded as an ImportRunFile; a failure in one
+    file never raises past this function except for database errors.
+    """
+    cfg = limits or ImportLimits()
+    if not data or len(data) > cfg.max_pdf_bytes:
+        with Session(engine) as session, session.begin():
+            _record_failed_run_file(
+                session,
+                run_id=run_id,
+                filename=filename,
+                code="file_size_limit",
+                message="PDF file is empty or exceeds maximum allowed size",
+            )
+        return
+
+    if not data.startswith(b"%PDF-"):
+        with Session(engine) as session, session.begin():
+            _record_failed_run_file(
+                session,
+                run_id=run_id,
+                filename=filename,
+                code="invalid_pdf_header",
+                message="File does not have a valid PDF header",
+            )
+        return
+
+    sha256 = hashlib.sha256(data).hexdigest()
+
+    with Session(engine) as session:
+        existing_doc = session.scalar(
+            select(SourceDocument).where(SourceDocument.sha256 == sha256)
+        )
+    if existing_doc is not None and (
+        existing_doc.status == "accepted"
+        or ADAPTER_VERSION
+        in (existing_doc.adapter_version, existing_doc.retry_adapter_version)
+    ):
+        with Session(engine) as session, session.begin():
+            session.add(
+                ImportRunFile(
+                    id=str(uuid4()),
+                    run_id=run_id,
+                    source_document_id=existing_doc.id,
+                    statement_id=existing_doc.statement_id,
+                    filename=filename,
+                    sha256=sha256,
+                    status="failed" if existing_doc.status == "failed" else "duplicate",
+                    warnings_json=existing_doc.warnings_json,
+                    message="Exact duplicate of already imported document",
+                )
+            )
+        return
+
+    try:
+        _check_pdf_page_count(data, cfg.max_pdf_pages)
+    except ValueError:
+        with Session(engine) as session, session.begin():
+            _record_failed_run_file(
+                session,
+                run_id=run_id,
+                filename=filename,
+                code="page_limit_exceeded",
+                message="PDF exceeds maximum allowed page count",
+                sha256=sha256,
+            )
+        return
+    except Exception:
+        with Session(engine) as session, session.begin():
+            _record_failed_run_file(
+                session,
+                run_id=run_id,
+                filename=filename,
+                code="parse_error",
+                message="Failed to parse PDF document",
+                sha256=sha256,
+            )
+        return
+
+    archive_key = store_immutable_pdf(archive_dir, sha256, data)
+
+    try:
+        draft = parse_itau_pdf_bytes(
+            data, source_key=filename, account_source_key=account_source_key
+        )
+    except Exception:
+        if existing_doc is not None:
+            with Session(engine) as session, session.begin():
+                _mark_retry_attempted(session, existing_doc.id)
+                _record_failed_run_file(
+                    session,
+                    run_id=run_id,
+                    filename=filename,
+                    code="parse_error",
+                    message="Failed to parse PDF statement",
+                    sha256=sha256,
+                    source_document_id=existing_doc.id,
+                )
+            return
+        doc_id = str(uuid4())
+        warnings = [
+            {
+                "code": "parse_error",
+                "message": "Failed to parse PDF statement",
+                "source_page": None,
+            }
+        ]
+        with Session(engine) as session, session.begin():
+            session.add(
+                SourceDocument(
+                    id=doc_id,
+                    run_id=run_id,
+                    sha256=sha256,
+                    archive_key=archive_key,
+                    original_filename=filename,
+                    file_size_bytes=len(data),
+                    adapter_version=ADAPTER_VERSION,
+                    status="failed",
+                    warnings_json=json.dumps(warnings),
+                    statement_id=None,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            session.flush()
+            session.add(
+                ImportRunFile(
+                    id=str(uuid4()),
+                    run_id=run_id,
+                    source_document_id=doc_id,
+                    statement_id=None,
+                    filename=filename,
+                    sha256=sha256,
+                    status="failed",
+                    warnings_json=json.dumps(warnings),
+                    message="Failed to parse PDF statement",
+                )
+            )
+        return
+
+    try:
+        with Session(engine) as session, session.begin():
+            _persist_scanned_file(
+                session,
+                draft=draft,
+                run_id=run_id,
+                archive_key=archive_key,
+                filename=filename,
+                sha256=sha256,
+                file_size_bytes=len(data),
+                retry_document_id=existing_doc.id if existing_doc is not None else None,
+            )
+    except Exception:
+        # One file must not abort the scan; its transaction was rolled back.
+        with Session(engine) as session, session.begin():
+            if existing_doc is not None:
+                _mark_retry_attempted(session, existing_doc.id)
+            _record_failed_run_file(
+                session,
+                run_id=run_id,
+                filename=filename,
+                code="persist_error",
+                message="Failed to save the parsed statement",
+                sha256=sha256,
+                source_document_id=existing_doc.id if existing_doc is not None else None,
+            )
+        return
+
+
 def start_import_run(engine: Engine) -> str:
     run_id = str(uuid4())
     now = datetime.now(UTC)
@@ -426,6 +608,16 @@ def start_import_run(engine: Engine) -> str:
         )
         session.add(ImportRun(id=run_id, started_at=now, status="running"))
     return run_id
+
+
+def finish_import_run(engine: Engine, run_id: str, status: str = "completed") -> None:
+    with Session(engine) as session, session.begin():
+        run = session.get(ImportRun, run_id)
+        if run is not None:
+            run.status = status
+            run.finished_at = datetime.now(UTC)
+            if status == "failed":
+                run.error_message = "Import run failed unexpectedly"
 
 
 def run_inbox_scan(
@@ -505,156 +697,15 @@ def run_inbox_scan(
                     )
                 continue
 
-            if not data.startswith(b"%PDF-"):
-                with Session(engine) as session, session.begin():
-                    _record_failed_run_file(
-                        session,
-                        run_id=run_id,
-                        filename=entry.name,
-                        code="invalid_pdf_header",
-                        message="File does not have a valid PDF header",
-                    )
-                continue
-
-            sha256 = hashlib.sha256(data).hexdigest()
-
-            with Session(engine) as session:
-                existing_doc = session.scalar(
-                    select(SourceDocument).where(SourceDocument.sha256 == sha256)
-                )
-            if existing_doc is not None and (
-                existing_doc.status == "accepted"
-                or ADAPTER_VERSION
-                in (existing_doc.adapter_version, existing_doc.retry_adapter_version)
-            ):
-                with Session(engine) as session, session.begin():
-                    session.add(
-                        ImportRunFile(
-                            id=str(uuid4()),
-                            run_id=run_id,
-                            source_document_id=existing_doc.id,
-                            statement_id=existing_doc.statement_id,
-                            filename=entry.name,
-                            sha256=sha256,
-                            status="failed" if existing_doc.status == "failed" else "duplicate",
-                            warnings_json=existing_doc.warnings_json,
-                            message="Exact duplicate of already imported document",
-                        )
-                    )
-                continue
-
-            try:
-                _check_pdf_page_count(data, cfg.max_pdf_pages)
-            except ValueError:
-                with Session(engine) as session, session.begin():
-                    _record_failed_run_file(
-                        session,
-                        run_id=run_id,
-                        filename=entry.name,
-                        code="page_limit_exceeded",
-                        message="PDF exceeds maximum allowed page count",
-                        sha256=sha256,
-                    )
-                continue
-            except Exception:
-                with Session(engine) as session, session.begin():
-                    _record_failed_run_file(
-                        session,
-                        run_id=run_id,
-                        filename=entry.name,
-                        code="parse_error",
-                        message="Failed to parse PDF document",
-                        sha256=sha256,
-                    )
-                continue
-
-            archive_key = store_immutable_pdf(archive_dir, sha256, data)
-
-            try:
-                draft = parse_itau_pdf_bytes(
-                    data, source_key=entry.name, account_source_key=account_source_key
-                )
-            except Exception:
-                if existing_doc is not None:
-                    with Session(engine) as session, session.begin():
-                        _mark_retry_attempted(session, existing_doc.id)
-                        _record_failed_run_file(
-                            session,
-                            run_id=run_id,
-                            filename=entry.name,
-                            code="parse_error",
-                            message="Failed to parse PDF statement",
-                            sha256=sha256,
-                            source_document_id=existing_doc.id,
-                        )
-                    continue
-                doc_id = str(uuid4())
-                warnings = [
-                    {
-                        "code": "parse_error",
-                        "message": "Failed to parse PDF statement",
-                        "source_page": None,
-                    }
-                ]
-                with Session(engine) as session, session.begin():
-                    session.add(
-                        SourceDocument(
-                            id=doc_id,
-                            run_id=run_id,
-                            sha256=sha256,
-                            archive_key=archive_key,
-                            original_filename=entry.name,
-                            file_size_bytes=len(data),
-                            adapter_version=ADAPTER_VERSION,
-                            status="failed",
-                            warnings_json=json.dumps(warnings),
-                            statement_id=None,
-                            created_at=datetime.now(UTC),
-                        )
-                    )
-                    session.flush()
-                    session.add(
-                        ImportRunFile(
-                            id=str(uuid4()),
-                            run_id=run_id,
-                            source_document_id=doc_id,
-                            statement_id=None,
-                            filename=entry.name,
-                            sha256=sha256,
-                            status="failed",
-                            warnings_json=json.dumps(warnings),
-                            message="Failed to parse PDF statement",
-                        )
-                    )
-                continue
-
-            try:
-                with Session(engine) as session, session.begin():
-                    _persist_scanned_file(
-                        session,
-                        draft=draft,
-                        run_id=run_id,
-                        archive_key=archive_key,
-                        filename=entry.name,
-                        sha256=sha256,
-                        file_size_bytes=len(data),
-                        retry_document_id=existing_doc.id if existing_doc is not None else None,
-                    )
-            except Exception:
-                # One file must not abort the scan; its transaction was rolled back.
-                with Session(engine) as session, session.begin():
-                    if existing_doc is not None:
-                        _mark_retry_attempted(session, existing_doc.id)
-                    _record_failed_run_file(
-                        session,
-                        run_id=run_id,
-                        filename=entry.name,
-                        code="persist_error",
-                        message="Failed to save the parsed statement",
-                        sha256=sha256,
-                        source_document_id=existing_doc.id if existing_doc is not None else None,
-                    )
-                continue
+            import_pdf_bytes(
+                engine,
+                run_id=run_id,
+                filename=entry.name,
+                data=data,
+                archive_dir=archive_dir,
+                account_source_key=account_source_key,
+                limits=cfg,
+            )
 
         with Session(engine) as session, session.begin():
             run = session.get(ImportRun, run_id)

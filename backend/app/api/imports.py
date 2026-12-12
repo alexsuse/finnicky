@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.auth.security import get_db, require_csrf, require_session
 from app.imports.archive import resolve_archived_pdf, safe_download_filename
-from app.imports.service import run_inbox_scan, start_import_run
+from app.imports.service import (
+    DEFAULT_MAX_PDF_BYTES,
+    DEFAULT_MAX_PDF_PAGES,
+    run_inbox_scan,
+    start_import_run,
+)
 from app.storage.models import ImportRun, ImportRunFile, SourceDocument, Statement
 
 router = APIRouter(prefix="/api", tags=["imports"])
@@ -33,6 +38,13 @@ class ImportFile(BaseModel):
     source_document_id: str | None
     report_month: str | None
     warnings: list[ImportWarning]
+
+
+class ImportCapabilities(BaseModel):
+    folder_scan: bool
+    upload: bool
+    max_file_bytes: int
+    max_pages: int
 
 
 class ImportResult(BaseModel):
@@ -102,6 +114,45 @@ def scan(request: Request, background: BackgroundTasks):
 
     background.add_task(process)
     return ImportStarted(id=run_id)
+
+
+@router.get(
+    "/import-config", response_model=ImportCapabilities, dependencies=[Depends(require_session)]
+)
+def import_config(request: Request):
+    config = request.app.state.import_config
+    return ImportCapabilities(
+        folder_scan=config is not None,
+        upload=False,  # ING-03 enables uploads.
+        max_file_bytes=DEFAULT_MAX_PDF_BYTES,
+        max_pages=DEFAULT_MAX_PDF_PAGES,
+    )
+
+
+UPLOAD_FILENAME_HEADER = "X-Upload-Filename"
+
+
+@router.post(
+    "/import-uploads",
+    response_model=ImportResult,
+    dependencies=[Depends(require_csrf)],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+        },
+        "parameters": [{
+            "name": UPLOAD_FILENAME_HEADER,
+            "in": "header",
+            "required": True,
+            "description": "Percent-encoded UTF-8 display filename; never used as a path.",
+            "schema": {"type": "string"},
+        }],
+    },
+)
+def upload(request: Request):
+    """Import one PDF sent as the raw request body (ING-03)."""
+    raise HTTPException(501, "Uploads are not available yet")
 
 
 @router.get(

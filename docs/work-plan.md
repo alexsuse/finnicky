@@ -14,6 +14,9 @@ were handled in order in the coordinator checkout.
 | UI-02 | Login/import review/editing flows | ING-02, DATA-01 | Browser views | Integrated |
 | OPS-01 | Backup/restore, same-origin deployment | AUTH-01, ING-02 | Operations | Local restore verified; private HTTPS deployment pending |
 | E2E-01 | Integrated security/financial acceptance | UI-02, OPS-01 | Coordinator | Synthetic browser acceptance |
+| FND-02 | Merchant key, merchant rules schema, shared PDF import, contracts | E2E-01 | Coordinator | Integrated |
+| CAT-02 | Merchant-wide categorization | FND-02 | Finance, import category assignment, monthly UI | Planned |
+| ING-03 | Choose bills to import (upload) | FND-02 | Import API/config, import UI | Planned |
 
 ## Issue acceptance and bounded runs
 
@@ -66,6 +69,27 @@ Use Playwright for login -> import -> monthly -> edit -> history -> logout. Back
 tests verify unauthenticated downloads/reads/writes fail, duplicate scans are harmless,
 and malformed PDFs cannot become accepted data. Independent review focuses on auth and
 financial invariants. Fix findings and record final integrated check results.
+
+### FND-02
+Coordinator-owned groundwork for CAT-02 and ING-03: `merchant_key` on transactions with a
+frozen normalization (case, accents, whitespace), a `merchant_categories` table migrated
+from existing per-transaction overrides (newest wins; conflicts counted, never logged with
+data), `import_pdf_bytes` shared by folder scan and upload, and API contracts with stub
+routes so generated types exist before workers start.
+
+### CAT-02
+Changing a transaction's category sets the rule for its merchant: every past and future
+transaction with the same merchant key takes that category, refunds included. No
+per-transaction exceptions. Import assigns the merchant rule, else the kind default.
+Category rules are not manual edits that block adapter retries. Spending never changes
+when a category changes. UI reports how many transactions a change affected.
+
+### ING-03
+Owner chooses PDFs in the browser; each is sent as raw `application/pdf` (filename in a
+header, never the URL) and imported through `import_pdf_bytes` with the same limits,
+deduplication and review rules as a folder scan. Bytes persist in the local immutable
+archive. The inbox becomes optional; folder scan is offered only when configured.
+Authenticated and CSRF-protected; serialized with scans.
 
 ## Handoff / evidence ledger
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
