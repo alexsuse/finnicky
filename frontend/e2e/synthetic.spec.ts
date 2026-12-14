@@ -29,6 +29,9 @@ test('owner uploads a synthetic bill, edits it, and signs out', async ({ page })
   const category = page.getByRole('combobox', { name: /^Categoria de / }).first();
   await category.selectOption({ label: 'Categoria sintética' });
   await expect(category.locator('option:checked')).toHaveText('Categoria sintética');
+  // Merchant-wide category (CAT-02): the change is announced with its row count.
+  await expect(page.getByRole('region', { name: 'Lançamentos' }).getByRole('status'))
+    .toHaveText(/^Categoria aplicada a \d+ lançamentos? deste estabelecimento\.$/);
   await page.getByRole('combobox', { name: 'Categoria', exact: true })
     .selectOption({ label: 'Categoria sintética' });
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('100,00');
