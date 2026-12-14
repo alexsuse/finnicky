@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import router as auth_router
 from app.api.finance import router as finance_router
+from app.api.imports import ImportConfig
 from app.api.imports import router as imports_router
 from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory, MonthPoint
 from app.auth.rate_limit import LoginRateLimiter
@@ -22,18 +23,27 @@ Month = Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 
 
 def create_app(engine=None, *, import_config=None):
-    inbox, archive, account = (
-        getenv("FINNICKY_INBOX"), getenv("FINNICKY_ARCHIVE"), getenv("FINNICKY_IMPORT_ACCOUNT")
+    database_path, inbox, archive, account = (
+        getenv("FINNICKY_DATABASE"),
+        getenv("FINNICKY_INBOX"),
+        getenv("FINNICKY_ARCHIVE"),
+        getenv("FINNICKY_IMPORT_ACCOUNT"),
     )
     if import_config is None and any((inbox, archive, account)):
-        database_path = getenv("FINNICKY_DATABASE")
-        if not all((database_path, inbox, archive, account)):
-            raise RuntimeError("Configure inbox, archive, account, and database together")
+        if not all((database_path, archive, account)):
+            raise RuntimeError(
+                "Configure archive, account, and database together; the inbox is optional"
+            )
         if Path(database_path).resolve() == DEMO_PATH.resolve():
             raise RuntimeError("Import mode requires a dedicated database")
-        if Path(inbox).resolve() == Path(archive).resolve():
+        if inbox and Path(inbox).resolve() == Path(archive).resolve():
             raise RuntimeError("Inbox and archive must use separate directories")
-        import_config = (Path(inbox), Path(archive), account)
+        import_config = ImportConfig(Path(inbox) if inbox else None, Path(archive), account)
+    elif import_config is not None:
+        inbox_dir, archive_dir, account_key = import_config
+        import_config = ImportConfig(
+            Path(inbox_dir) if inbox_dir else None, Path(archive_dir), account_key
+        )
     app = FastAPI(
         title="Finnicky synthetic demo",
         version="0.1.0",

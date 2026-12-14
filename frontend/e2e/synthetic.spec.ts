@@ -1,13 +1,20 @@
 import { expect, test } from '@playwright/test';
 
-test('owner imports a synthetic bill, edits it, and signs out', async ({ page }) => {
+test('owner uploads a synthetic bill, edits it, and signs out', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Senha').fill('synthetic-browser-test-password');
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.getByRole('button', { name: 'Importar faturas' }).click();
-  await page.getByRole('button', { name: 'Verificar pasta de faturas' }).click();
-  await expect(page.getByText('synthetic-statement.pdf')).toBeVisible();
-  await expect(page.getByText('Aceita', { exact: false })).toBeVisible();
+  // The synthetic server also configures an inbox, so the scan action is offered too.
+  await expect(page.getByRole('button', { name: 'Verificar pasta de faturas' })).toBeVisible();
+  await page.getByLabel('Arquivos PDF das faturas')
+    .setInputFiles('../backend/tests/fixtures/synthetic/layout-exercise.pdf');
+  await page.getByRole('button', { name: 'Importar PDF selecionado' }).click();
+  const uploaded = page.getByRole('region', { name: 'Resultado do envio' });
+  await expect(uploaded.getByText('layout-exercise.pdf')).toBeVisible();
+  await expect(uploaded.getByText('Aceita', { exact: false })).toBeVisible();
+  await expect(uploaded.getByRole('button', { name: 'Ver mês 2026-12' })).toBeVisible();
+  await expect(uploaded.getByRole('link', { name: 'Baixar PDF original' })).toBeVisible();
   await page.getByRole('button', { name: 'Mês em detalhe' }).click();
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('412,00');
 

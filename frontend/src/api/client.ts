@@ -43,6 +43,9 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** Sent as-is (no JSON encoding); the caller supplies the Content-Type in `headers`. */
+  rawBody?: BodyInit;
+  headers?: Record<string, string>;
   skipAuthHandler?: boolean;
   skipCsrf?: boolean;
 }
@@ -83,7 +86,7 @@ async function ensureCsrfToken(skipAuthHandler?: boolean): Promise<string | null
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...options.headers };
 
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -101,7 +104,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     method,
     credentials: 'include',
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: options.rawBody !== undefined
+      ? options.rawBody
+      : options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
   if (!response.ok) {
@@ -132,4 +137,14 @@ export async function post<T>(
   options: Omit<RequestOptions, 'method' | 'body'> = {},
 ): Promise<T> {
   return request<T>(path, { ...options, method: 'POST', body });
+}
+
+/** POST a raw body (for example a PDF) with the same session and CSRF handling as `post`. */
+export async function postRaw<T>(
+  path: string,
+  body: BodyInit,
+  headers: Record<string, string>,
+  options: Omit<RequestOptions, 'method' | 'body' | 'rawBody' | 'headers'> = {},
+): Promise<T> {
+  return request<T>(path, { ...options, method: 'POST', rawBody: body, headers });
 }

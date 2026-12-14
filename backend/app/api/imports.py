@@ -1,25 +1,38 @@
 import json
+import unicodedata
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
+from urllib.parse import unquote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.security import get_db, require_csrf, require_session
 from app.imports.archive import resolve_archived_pdf, safe_download_filename
 from app.imports.service import (
     DEFAULT_MAX_PDF_BYTES,
     DEFAULT_MAX_PDF_PAGES,
+    finish_import_run,
+    import_pdf_bytes,
     run_inbox_scan,
     start_import_run,
 )
 from app.storage.models import ImportRun, ImportRunFile, SourceDocument, Statement
 
 router = APIRouter(prefix="/api", tags=["imports"])
+
+
+class ImportConfig(NamedTuple):
+    """Import-mode settings. ``inbox`` is optional; uploads need only the archive."""
+
+    inbox: Path | None
+    archive: Path
+    account: str
 
 
 class ImportStarted(BaseModel):
@@ -85,7 +98,7 @@ def review_queue(db: Session = Depends(get_db)):
 )
 def scan(request: Request, background: BackgroundTasks):
     config = request.app.state.import_config
-    if config is None:
+    if config is None or config.inbox is None:
         raise HTTPException(409, "Statement inbox is not configured")
     inbox, archive, account = config
     if not inbox.is_dir():
@@ -122,14 +135,44 @@ def scan(request: Request, background: BackgroundTasks):
 def import_config(request: Request):
     config = request.app.state.import_config
     return ImportCapabilities(
-        folder_scan=config is not None,
-        upload=False,  # ING-03 enables uploads.
+        folder_scan=config is not None and config.inbox is not None,
+        upload=config is not None,
         max_file_bytes=DEFAULT_MAX_PDF_BYTES,
         max_pages=DEFAULT_MAX_PDF_PAGES,
     )
 
 
 UPLOAD_FILENAME_HEADER = "X-Upload-Filename"
+UPLOAD_FALLBACK_FILENAME = "fatura.pdf"
+MAX_UPLOAD_FILENAME_CHARS = 255
+
+
+def sanitize_upload_filename(raw: str | None) -> str:
+    """Decode a percent-encoded UTF-8 filename for display only; never a filesystem path."""
+    if not raw:
+        return UPLOAD_FALLBACK_FILENAME
+    try:
+        text = unquote(raw, encoding="utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return UPLOAD_FALLBACK_FILENAME
+    text = text.replace("\\", "/").rsplit("/", 1)[-1]
+    text = "".join(ch for ch in text if not unicodedata.category(ch).startswith("C"))
+    text = text.strip()
+    if not text.strip("."):
+        return UPLOAD_FALLBACK_FILENAME
+    if len(text) > MAX_UPLOAD_FILENAME_CHARS:
+        suffix = ".pdf" if text.lower().endswith(".pdf") else ""
+        text = text[: MAX_UPLOAD_FILENAME_CHARS - len(suffix)] + suffix
+    return text
+
+
+async def _read_limited_body(request: Request, limit: int) -> bytes:
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise HTTPException(413, "PDF exceeds the maximum allowed size")
+    return bytes(body)
 
 
 @router.post(
@@ -150,18 +193,69 @@ UPLOAD_FILENAME_HEADER = "X-Upload-Filename"
         }],
     },
 )
-def upload(request: Request):
+async def upload(request: Request):
     """Import one PDF sent as the raw request body (ING-03)."""
-    raise HTTPException(501, "Uploads are not available yet")
+    config = request.app.state.import_config
+    if config is None:
+        raise HTTPException(409, "Import mode is not configured")
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type != "application/pdf":
+        raise HTTPException(415, "Send the file as application/pdf")
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        try:
+            declared_bytes = int(declared)
+        except ValueError:
+            raise HTTPException(400, "Invalid Content-Length") from None
+        if declared_bytes > DEFAULT_MAX_PDF_BYTES:
+            raise HTTPException(413, "PDF exceeds the maximum allowed size")
+    filename = sanitize_upload_filename(request.headers.get(UPLOAD_FILENAME_HEADER))
+    data = await _read_limited_body(request, DEFAULT_MAX_PDF_BYTES)
+
+    lock = request.app.state.scan_lock
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "Another import is already running")
+    try:
+        return await run_in_threadpool(
+            _import_upload, request.app.state.database, config, filename, data
+        )
+    finally:
+        lock.release()
+
+
+def _import_upload(database, config: ImportConfig, filename: str, data: bytes) -> ImportResult:
+    run_id = start_import_run(database)
+    try:
+        import_pdf_bytes(
+            database, run_id=run_id, filename=filename, data=data,
+            archive_dir=config.archive, account_source_key=config.account,
+        )
+    except Exception:
+        # The service records a generic failure message on the run; no details leak.
+        finish_import_run(database, run_id, "failed")
+    else:
+        finish_import_run(database, run_id)
+    with Session(database) as db:
+        result = _import_result(db, run_id)
+    if result is None:
+        raise HTTPException(500, "Import run was not recorded")
+    return result
 
 
 @router.get(
     "/import-runs/{run_id}", response_model=ImportResult, dependencies=[Depends(require_session)]
 )
 def status(run_id: str, db: Session = Depends(get_db)):
+    result = _import_result(db, run_id)
+    if result is None:
+        raise HTTPException(404, "Import run not found")
+    return result
+
+
+def _import_result(db: Session, run_id: str) -> ImportResult | None:
     run = db.get(ImportRun, run_id)
     if run is None:
-        raise HTTPException(404, "Import run not found")
+        return None
     rows = db.execute(
         select(ImportRunFile, Statement.month)
         .outerjoin(
@@ -199,7 +293,7 @@ def download(document_id: str, request: Request, db: Session = Depends(get_db)):
     config = request.app.state.import_config
     if doc is None or config is None:
         raise HTTPException(404, "Original document not found")
-    path = resolve_archived_pdf(Path(config[1]), doc.archive_key)
+    path = resolve_archived_pdf(config.archive, doc.archive_key)
     if path is None:
         raise HTTPException(404, "Original document not found")
     return FileResponse(
