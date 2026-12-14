@@ -15,7 +15,6 @@ All foreign keys are enforced. Deletion/replacement requires an explicit import 
 | ImportRun (planned) | id, started/finished timestamps, status | Serial scanner execution; interrupted runs detectable |
 | SourceDocument | id, run_id, sha256, archive_key, adapter_version (produced the stored draft), retry_adapter_version nullable (newest adapter that re-parsed without replacing it), status, warnings, statement_id nullable | Unique SHA-256; immutable source; no user-supplied archive path |
 | MerchantCategory | merchant_key, category_id, updated_at | One category per merchant key; applied to every matching transaction, past and future |
-| CategoryOverride (legacy) | transaction_id, category_id, updated_at | Migrated to MerchantCategory (newest wins); removed after CAT-02 |
 | Session (planned) | token_hash, expires_at, revoked_at | Never store raw session tokens |
 | OwnerCredential (planned) | singleton id, password_hash | No plaintext password |
 

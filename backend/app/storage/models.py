@@ -117,17 +117,6 @@ class MerchantCategory(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class CategoryOverride(Base):
-    """Legacy per-transaction override; superseded by MerchantCategory (CAT-02)."""
-
-    __tablename__ = "category_overrides"
-    transaction_id: Mapped[str] = mapped_column(
-        ForeignKey("transactions.id"), primary_key=True
-    )
-    category_id: Mapped[str] = mapped_column(ForeignKey("categories.id"))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
 class ImportRun(Base):
     __tablename__ = "import_runs"
     __table_args__ = (

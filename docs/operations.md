@@ -37,10 +37,12 @@ Run `uv run alembic upgrade head` before starting `uv run uvicorn app.main:app
 or logs.
 
 For imports, set `FINNICKY_DATABASE` to a dedicated SQLite file before running
-migrations and owner setup. Set `FINNICKY_INBOX` and `FINNICKY_ARCHIVE` to separate,
-private directories and `FINNICKY_IMPORT_ACCOUNT` to a stable local identifier for
-the one Itaú account represented by the inbox. Run one Uvicorn process. Add PDFs to
-the inbox, sign in, and select **Importar faturas**. The scanner leaves inbox files
+migrations and owner setup. Set `FINNICKY_ARCHIVE` to a private directory and
+`FINNICKY_IMPORT_ACCOUNT` to a stable local identifier for the one Itaú account. Run one
+Uvicorn process, sign in, and select **Importar faturas**. Choose PDF files there to
+upload them: each is checked, imported and kept in the archive, so it survives
+restarts and is part of backups. Optionally set `FINNICKY_INBOX` to a separate private
+directory to also offer **Verificar pasta de faturas**. The scanner leaves inbox files
 in place. Move processed files out to make room if the inbox reaches 100 PDFs.
 
 Without import settings, the app uses the synthetic demo path by default. Load the

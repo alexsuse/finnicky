@@ -15,8 +15,8 @@ were handled in order in the coordinator checkout.
 | OPS-01 | Backup/restore, same-origin deployment | AUTH-01, ING-02 | Operations | Local restore verified; private HTTPS deployment pending |
 | E2E-01 | Integrated security/financial acceptance | UI-02, OPS-01 | Coordinator | Synthetic browser acceptance |
 | FND-02 | Merchant key, merchant rules schema, shared PDF import, contracts | E2E-01 | Coordinator | Integrated |
-| CAT-02 | Merchant-wide categorization | FND-02 | Finance, import category assignment, monthly UI | Planned |
-| ING-03 | Choose bills to import (upload) | FND-02 | Import API/config, import UI | Planned |
+| CAT-02 | Merchant-wide categorization | FND-02 | Finance, import category assignment, monthly UI | Integrated; private sample verified |
+| ING-03 | Choose bills to import (upload) | FND-02 | Import API/config, import UI | Integrated; private sample verified |
 
 ## Issue acceptance and bounded runs
 
@@ -124,3 +124,13 @@ Authenticated and CSRF-protected; serialized with scans.
   and conversion rates on IOF reversals (synthetic regression tests added). Only counts and
   booleans were inspected; no private values are recorded. The printed US$ column and
   purchase place are not stored (no contract field).
+- FND-02 `cee247a`; CAT-02 `414ebbd` and ING-03 `d6f5809` from parallel workers (both
+  stopped by a network error before handoff; the coordinator reviewed, verified and
+  committed the ING-03 work). Legacy `category_overrides` dropped by migration
+  `5a8c2e7f1b34`. Integrated checks: 64 backend tests and ruff; `pnpm typecheck`,
+  `pnpm build`, and the Playwright flow, now importing by upload.
+- Private validation (2026-12-14), throwaway database deleted afterwards, counts and
+  booleans only: 4 real bills uploaded through the API as accepted, re-uploads reported
+  as duplicates, downloaded originals byte-identical. 23 merchants recur across bills; a
+  category change reached every row of its merchant, spending and amount due stayed the
+  same, breakdowns summed to spending, and a later bill took the merchant rule on import.
