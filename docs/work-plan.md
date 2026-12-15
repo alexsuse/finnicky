@@ -17,10 +17,10 @@ were handled in order in the coordinator checkout.
 | FND-02 | Merchant key, merchant rules schema, shared PDF import, contracts | E2E-01 | Coordinator | Integrated |
 | CAT-02 | Merchant-wide categorization | FND-02 | Finance, import category assignment, monthly UI | Integrated; private sample verified |
 | ING-03 | Choose bills to import (upload) | FND-02 | Import API/config, import UI | Integrated; private sample verified |
-| FND-03 | Bank schema, OFX dispatch, synthetic OFX, contracts | ING-03, CAT-02 | Coordinator | In progress |
-| ING-04 | Itaú OFX import and card-payment matching | FND-03 | OFX adapter and bank persistence | Planned |
-| RPT-02 | Bank month, combined month, categorization API | FND-03 | Bank reporting and classification API | Planned |
-| UI-03 | Statement and combined month views, categorization flow | FND-03 | Browser views | Planned |
+| FND-03 | Bank schema, OFX dispatch, synthetic OFX, contracts | ING-03, CAT-02 | Coordinator | Integrated |
+| ING-04 | Itaú OFX import and card-payment matching | FND-03 | OFX adapter and bank persistence | Integrated |
+| RPT-02 | Bank month, combined month, categorization API | FND-03 | Bank reporting and classification API | Integrated |
+| UI-03 | Statement and combined month views, categorization flow | FND-03 | Browser views | Integrated |
 
 ## Issue acceptance and bounded runs
 
@@ -121,6 +121,22 @@ Extrato view, combined month view (both with month navigation), and a categoriza
 flow that works through the merchant queue with progress. Import view accepts OFX.
 
 ## Handoff / evidence ledger
+
+### FND-03 / ING-04 / RPT-02 / UI-03 (2026-12-14)
+- FND-03 `0383add` (coordinator): bank schema, migration 7b1d4f6a2c90, content dispatch,
+  contracts with stub routes, synthetic OFX fixtures, D13-D16.
+- ING-04 `63e69a6` (merge `8c2c136`): OFX 1.02 SGML/XML parser, FITID dedup, review on
+  warnings or FITID conflicts, D15 matching in either import order, 17 tests.
+- RPT-02 `86fe870` (merge `d2c93b5`): bank month, combined month, categorization queue
+  and merchant classification, 15 tests against expected-bank.json.
+- UI-03 `036c72e` (merge `ce71a4f`): Visão geral (landing), Extrato, Categorizar, OFX
+  upload; e2e `bank.spec.ts`. Playwright now runs specs serially (bills, then bank)
+  because they share one synthetic database.
+- Coordinator checks after integration: backend 101 passed, ruff clean; frontend
+  typecheck, build (no chunk warning) and Playwright 2 passed; contracts unchanged.
+- Follow-ups: review UI for `ambiguous_card_payment` rows and manual link/unlink;
+  review/accept flow for needs_review OFX files; contract gaps noted by workers
+  (per-source category split, card label on paid bills, no-account OFX review record).
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.
