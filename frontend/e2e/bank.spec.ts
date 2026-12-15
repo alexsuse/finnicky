@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+
+// Expected values come from backend/tests/fixtures/synthetic/expected-bank.json
+// (hand-calculated, synthetic data only).
+const fixtures = '../backend/tests/fixtures/synthetic';
+
+test('owner imports a synthetic OFX statement and reviews the combined month', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Senha').fill('synthetic-browser-test-password');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  // The card bill first, so the 2026-12-04 debit can be linked as its payment.
+  await page.getByRole('button', { name: 'Importar faturas e extratos' }).click();
+  await page.getByLabel('Arquivos PDF das faturas ou OFX dos extratos').setInputFiles([
+    `${fixtures}/layout-exercise.pdf`,
+    `${fixtures}/synthetic-bank-statement.ofx`,
+  ]);
+  await page.getByRole('button', { name: 'Importar 2 arquivos selecionados' }).click();
+  const uploaded = page.getByRole('region', { name: 'Resultado do envio', exact: true });
+  const bill = uploaded.getByRole('listitem').filter({ hasText: 'layout-exercise.pdf' });
+  const statement = uploaded.getByRole('listitem')
+    .filter({ hasText: 'synthetic-bank-statement.ofx' });
+  await expect(bill).toContainText('Fatura do cartão');
+  await expect(statement).toContainText('Aceita');
+  await expect(statement).toContainText('Extrato da conta');
+  await expect(statement.getByRole('button', { name: 'Ver extrato 2026-11' })).toBeVisible();
+  await expect(statement.getByRole('link', { name: 'Baixar OFX original' })).toBeVisible();
+
+  // The statement's month link opens the Extrato view.
+  await statement.getByRole('button', { name: 'Ver extrato 2026-12' }).click();
+  await expect(page.getByRole('heading', { name: 'Extrato da conta' })).toBeVisible();
+  await expect(page.getByLabel('Mês do lançamento')).toHaveValue('2026-12');
+  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 320,00');
+  await expect(page.getByRole('region', { name: 'Saídas', exact: true })).toContainText('R$ 89,90');
+  await expect(page.getByRole('region', { name: 'Pagamentos de fatura', exact: true }))
+    .toContainText('R$ 432,00');
+  await expect(page.getByRole('region', { name: 'Transferências', exact: true })).toContainText('R$ 0,00');
+  await expect(page.getByRole('region', { name: 'Saldo do mês', exact: true })).toContainText('R$ 230,10');
+  const rows = page.getByRole('region', { name: 'Lançamentos da conta', exact: true }).getByRole('row');
+  const payment = rows.filter({ hasText: 'SINTETICO DEB AUTOMATICO' });
+  await expect(payment).toContainText('Pagamento de fatura');
+  await expect(payment).toContainText('04/12/2026');
+  await expect(payment).toContainText('-R$ 432,00');
+  await page.getByRole('combobox', { name: 'Tratamento' })
+    .selectOption({ label: 'Pagamento de fatura' });
+  await expect(rows).toHaveCount(2); // header + the single card payment
+
+  // A month without a statement says so.
+  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Nenhum extrato disponível para este mês.');
+
+  await page.getByRole('button', { name: 'Visão geral' }).click();
+  const monthInput = page.getByLabel('Mês de referência');
+  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  await expect(monthInput).toHaveValue('2026-12');
+  await expect(page.getByRole('region', { name: 'Gasto total', exact: true })).toContainText('R$ 501,90');
+  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 320,00');
+  await expect(page.getByRole('region', { name: 'Saldo', exact: true })).toContainText('-R$ 181,90');
+  await expect(page.getByRole('region', { name: 'Faturas pagas neste mês', exact: true }))
+    .toContainText('dezembro de 2026');
+
+  await page.getByRole('button', { name: 'Categorizar agora' }).click();
+  await expect(page.getByRole('heading', { name: 'Categorizar estabelecimentos' })).toBeVisible();
+  await page.getByRole('region', { name: 'Fila de estabelecimentos', exact: true })
+    .getByRole('button', { name: 'SINTETICO APLICACAO CDB' }).click();
+  await expect(page.getByRole('heading', { name: 'SINTETICO APLICACAO CDB' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Transferência' }).check();
+  await page.getByRole('button', { name: 'Salvar e avançar' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Aplicado/ }))
+    .toHaveText('Aplicado a 1 lançamento da conta.');
+  await expect(page.getByRole('heading', { name: 'SINTETICO APLICACAO CDB' })).toHaveCount(0);
+});

@@ -1,0 +1,250 @@
+import { useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { get, post } from '../../api/client';
+import type { components } from '../../api/schema';
+import { money } from '../../components/format';
+import { type OwnerTreatment, ownerTreatments, treatmentLabels } from '../bank/labels';
+
+type CategorizationQueue = components['schemas']['CategorizationQueue'];
+type CategoriesResponse = components['schemas']['CategoriesResponse'];
+type MerchantSummary = components['schemas']['MerchantSummary'];
+type ClassificationRequest = components['schemas']['MerchantClassificationRequest'];
+type ClassificationResult = components['schemas']['MerchantClassificationResult'];
+type QueueStatus = 'pending' | 'all';
+
+const QUEUE_LIMIT = 200;
+const sourceLabels = { card: 'Cartão', bank: 'Conta' } as const;
+
+function rows(count: number) {
+  return count === 1 ? '1 lançamento' : `${count} lançamentos`;
+}
+
+export function classificationAnnouncement(result: ClassificationResult): string {
+  const card = result.affected_card_transactions;
+  const bank = result.affected_bank_transactions;
+  if (card > 0 && bank > 0) return `Aplicado a ${rows(card)} do cartão e ${bank} da conta.`;
+  if (card > 0) return `Aplicado a ${rows(card)} do cartão.`;
+  if (bank > 0) return `Aplicado a ${rows(bank)} da conta.`;
+  return 'Classificação salva; nenhum lançamento foi alterado.';
+}
+
+function MerchantForm({ merchant, categories, onSaved, onSkip }: {
+  merchant: MerchantSummary;
+  categories: CategoriesResponse['categories'];
+  onSaved: (result: ClassificationResult) => Promise<void>;
+  onSkip: () => void;
+}) {
+  const formId = useId();
+  const hasBank = merchant.sources.includes('bank');
+  const known = (id: string) => categories.some((item) => item.id === id);
+  const [category, setCategory] = useState(known(merchant.category_id) ? merchant.category_id : '');
+  const [treatment, setTreatment] = useState<OwnerTreatment | null>(merchant.treatment);
+  const save = useMutation({
+    mutationFn: () => {
+      const body: ClassificationRequest = { merchant_key: merchant.merchant_key };
+      if (category) body.category_id = category;
+      if (hasBank && treatment) body.treatment = treatment;
+      return post<ClassificationResult>('/api/merchant-classifications', body);
+    },
+    onSuccess: onSaved,
+  });
+
+  return (
+    <section aria-labelledby={`${formId}-title`} className="merchant-card">
+      <h2 id={`${formId}-title`}>{merchant.description}</h2>
+      <dl className="merchant-facts">
+        <div>
+          <dt>Origem</dt>
+          <dd>{merchant.sources.map((source) => sourceLabels[source]).join(' e ')}</dd>
+        </div>
+        <div>
+          <dt>Lançamentos</dt>
+          <dd>{merchant.transaction_count}</dd>
+        </div>
+        <div>
+          <dt>Total</dt>
+          <dd>{money(merchant.total_centavos)}</dd>
+        </div>
+        <div>
+          <dt>Categoria atual</dt>
+          <dd>{merchant.category}</dd>
+        </div>
+        <div>
+          <dt>Situação</dt>
+          <dd>{merchant.reviewed ? 'Já categorizado' : 'Pendente'}</dd>
+        </div>
+      </dl>
+      <form className="merchant-form" onSubmit={(event) => {
+        event.preventDefault();
+        if (!save.isPending && (category || (hasBank && treatment))) save.mutate();
+      }}>
+        <label>
+          Categoria
+          <select value={category} disabled={save.isPending}
+            onChange={(event) => setCategory(event.target.value)}>
+            {!category && <option value="">Escolha uma categoria</option>}
+            {categories.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+        </label>
+        {hasBank && (
+          <fieldset className="treatment-choice" disabled={save.isPending}>
+            <legend>Tratamento na conta</legend>
+            {ownerTreatments.map((value) => (
+              <label key={value} className="radio">
+                <input type="radio" name={`${formId}-treatment`} value={value}
+                  checked={treatment === value} onChange={() => setTreatment(value)} />
+                {treatmentLabels[value]}
+              </label>
+            ))}
+            <small>
+              Pagamentos de fatura são identificados automaticamente e não mudam.
+            </small>
+          </fieldset>
+        )}
+        <div className="form-actions">
+          <button type="submit" className="primary-button"
+            disabled={save.isPending || (!category && !(hasBank && treatment))}>
+            {save.isPending ? 'Salvando…' : 'Salvar e avançar'}
+          </button>
+          <button type="button" disabled={save.isPending} onClick={onSkip}>Pular</button>
+        </div>
+        {save.isError && <p role="alert">{save.error.message}</p>}
+      </form>
+    </section>
+  );
+}
+
+export function CategorizationView() {
+  const client = useQueryClient();
+  const [status, setStatus] = useState<QueueStatus>('pending');
+  // Merchants skipped or saved in this pass; the current one is the first not passed.
+  const [passed, setPassed] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const categories = useQuery({
+    queryKey: ['categories'],
+    queryFn: () => get<CategoriesResponse>('/api/categories'),
+  });
+  const queue = useQuery({
+    queryKey: ['categorization', status],
+    queryFn: () => get<CategorizationQueue>(
+      `/api/categorization/merchants?status=${status}&limit=${QUEUE_LIMIT}`,
+    ),
+  });
+
+  function switchStatus(value: QueueStatus) {
+    setStatus(value);
+    setPassed([]);
+    setSelected(null);
+  }
+
+  function pass(key: string) {
+    setPassed((keys) => keys.includes(key) ? keys : [...keys, key]);
+    setSelected(null);
+  }
+
+  async function saved(merchant: MerchantSummary, result: ClassificationResult) {
+    setAnnouncement(classificationAnnouncement(result));
+    pass(merchant.merchant_key);
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ['categorization'] }),
+      client.invalidateQueries({ queryKey: ['month'] }),
+      client.invalidateQueries({ queryKey: ['history'] }),
+      client.invalidateQueries({ queryKey: ['overview'] }),
+      client.invalidateQueries({ queryKey: ['bank-month'] }),
+    ]);
+  }
+
+  const merchants = queue.data?.merchants ?? [];
+  const current = (selected && merchants.find((item) => item.merchant_key === selected))
+    || merchants.find((item) => !passed.includes(item.merchant_key));
+  const total = queue.data ? queue.data.pending_count + queue.data.reviewed_count : 0;
+
+  return (
+    <>
+      <div className="filters" role="group" aria-label="Estabelecimentos exibidos">
+        <button type="button" aria-pressed={status === 'pending'}
+          onClick={() => switchStatus('pending')}>
+          Pendentes
+        </button>
+        <button type="button" aria-pressed={status === 'all'}
+          onClick={() => switchStatus('all')}>
+          Todos
+        </button>
+      </div>
+
+      <p role="status" aria-live="polite" className="announcement">{announcement}</p>
+
+      {queue.isPending && <p role="status">Carregando estabelecimentos…</p>}
+      {queue.isError && <p role="alert">{queue.error.message}</p>}
+      {categories.isError && <p role="alert">Não foi possível carregar as categorias.</p>}
+
+      {queue.data && (
+        <>
+          <section aria-label="Progresso da categorização">
+            <label className="progress-label">
+              {queue.data.reviewed_count} de {total} estabelecimentos categorizados
+              <progress max={Math.max(total, 1)} value={queue.data.reviewed_count} />
+            </label>
+            {queue.data.merchants.length < (status === 'pending'
+              ? queue.data.pending_count
+              : total) && (
+              <small>
+                Mostrando os {queue.data.merchants.length} de maior valor.
+              </small>
+            )}
+          </section>
+
+          {current && categories.data ? (
+            <MerchantForm key={`${status}-${current.merchant_key}`} merchant={current}
+              categories={categories.data.categories}
+              onSaved={(result) => saved(current, result)}
+              onSkip={() => pass(current.merchant_key)} />
+          ) : !current && (
+            <section aria-label="Fila concluída">
+              <p className="muted">
+                {merchants.length === 0
+                  ? status === 'pending'
+                    ? 'Todos os estabelecimentos já foram categorizados.'
+                    : 'Nenhum estabelecimento encontrado.'
+                  : 'Você passou por todos os estabelecimentos desta lista.'}
+              </p>
+              {passed.length > 0 && merchants.length > 0 && (
+                <button type="button" onClick={() => setPassed([])}>
+                  Recomeçar a lista
+                </button>
+              )}
+            </section>
+          )}
+
+          {merchants.length > 0 && (
+            <section aria-label="Fila de estabelecimentos">
+              <h2>{status === 'pending' ? 'Pendentes' : 'Todos'} por valor total</h2>
+              <ol className="merchant-queue">
+                {merchants.map((item) => (
+                  <li key={item.merchant_key} className="amount-row">
+                    <button type="button" className="text-button"
+                      aria-current={item.merchant_key === current?.merchant_key ? 'true' : undefined}
+                      onClick={() => setSelected(item.merchant_key)}>
+                      {item.description}
+                    </button>
+                    <span>
+                      <b>{money(item.total_centavos)}</b>
+                      <small>
+                        {item.sources.map((source) => sourceLabels[source]).join(' e ')}
+                        {' · '}{rows(item.transaction_count)}
+                        {passed.includes(item.merchant_key) ? ' · visto' : ''}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
+      )}
+    </>
+  );
+}
