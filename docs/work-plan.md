@@ -137,6 +137,12 @@ flow that works through the merchant queue with progress. Import view accepts OF
 - Follow-ups: review UI for `ambiguous_card_payment` rows and manual link/unlink;
   review/accept flow for needs_review OFX files; contract gaps noted by workers
   (per-source category split, card label on paid bills, no-account OFX review record).
+- Private validation (owner's Itaú OFX + 4 bills, throwaway DB, counts/booleans only):
+  OFX accepted with no warnings, 265 rows over 4 months, re-upload is a duplicate;
+  imported before the bills, 3 bill payments were linked from the bill side with no
+  ambiguous rows; every month's bank net and categories add up, combined spending =
+  card + bank expense, paid amounts equal amounts due. Queue: 463 pending merchants
+  (179 bank-only, 284 card-only); a merchant-wide transfer changed all its bank rows.
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.
