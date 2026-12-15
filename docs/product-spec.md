@@ -4,8 +4,9 @@ Status: coordinator baseline, 2026-12-11. Working decisions are recorded in
 `decisions.md`; changes must update contracts, fixtures, and acceptance criteria.
 
 ## Outcome
-One owner imports Itaú credit-card PDF bills from a folder on the server and uses
-a browser to understand spending for a selected bill month and across months.
+One owner imports Itaú credit-card PDF bills and Itaú checking-account OFX statements
+(by upload or from a folder on the server) and uses a browser to understand spending for
+a selected month and across months: per card bill, per checking account, and combined.
 The interface uses Brazilian currency/date conventions and works on narrow screens.
 
 ## Monthly semantics
@@ -41,6 +42,23 @@ changing spending. Filters affect transaction rows and spending breakdowns consi
 Choose an inclusive month range and see spending by month, category, and card.
 Open any imported month in detail. Missing months have null totals and a missing state.
 Acceptance: history totals match unfiltered detail and never hide gaps as zeroes.
+
+## Checking accounts and the combined month (D13-D16)
+- Checking-account rows come from Itaú OFX statements and report in the calendar month
+  of their posting date. Card bills keep the due month.
+- Each bank row has a treatment: expense, income, transfer or card payment. A debit that
+  pays a card bill (unique exact amount due within five days of the due date) is a card
+  payment. Card payments and transfers are neither spending nor income, because card
+  purchases already count through the bill.
+- Default treatment by sign: debits are expenses, credits income. The owner reclassifies
+  a merchant (category and treatment) once and it applies to every row of that merchant.
+- Combined month: spending = card spending (due month) + bank expenses (posting month);
+  income = bank income; net = income - spending. It shows which bills were paid that
+  month and how many merchants still need review.
+- Overlapping statements never duplicate rows: the bank's FITID identifies each row
+  within an account. Identical-looking rows with different FITIDs are kept.
+- Categorization flow: a queue of merchants without an owner rule, card and bank
+  together, ordered by total amount, with progress.
 
 ## Import workflow
 Owner chooses PDF files in the browser, or, when a backend folder is configured, selects

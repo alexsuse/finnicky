@@ -1,0 +1,28 @@
+{
+  "synthetic": true,
+  "account": {"bank_id": "0341", "account_number": "0000999990", "last4": "9990"},
+  "main_file": {
+    "rows": 10,
+    "period": ["2026-11-01", "2026-12-31"],
+    "ledger_balance_centavos": 609160,
+    "balance_as_of": "2026-12-31"
+  },
+  "overlap_file": {"rows": 5, "duplicates": 4, "new_rows": 1, "new_row_month": "2027-01",
+                   "ledger_balance_centavos": 603160},
+  "card_payment": {"fitid": "90000000007", "card_bill_due_date": "2026-12-05",
+                   "amount_centavos": -43200, "not_linked_fitid": "90000000005"},
+  "months_default_treatment": {
+    "2026-11": {"income_centavos": 502550, "expense_centavos": 173200, "transfer_centavos": 0,
+                "card_payment_centavos": 0, "net_centavos": 329350},
+    "2026-12_with_card_bill": {"income_centavos": 32000, "expense_centavos": 8990,
+                               "transfer_centavos": 0, "card_payment_centavos": 43200,
+                               "net_centavos": 23010},
+    "2026-12_without_card_bill": {"income_centavos": 32000, "expense_centavos": 52190,
+                                  "transfer_centavos": 0, "card_payment_centavos": 0,
+                                  "net_centavos": -20190}
+  },
+  "combined_2026-12_with_card_bill": {"card_spending_centavos": 41200,
+                                      "bank_expense_centavos": 8990,
+                                      "spending_centavos": 50190, "income_centavos": 32000,
+                                      "net_centavos": -18190}
+}

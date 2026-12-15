@@ -117,7 +117,7 @@ export interface paths {
         put?: never;
         /**
          * Upload
-         * @description Import one PDF sent as the raw request body (ING-03).
+         * @description Import one PDF card bill or OFX bank statement sent as the raw request body.
          */
         post: operations["upload_api_import_uploads_post"];
         delete?: never;
@@ -230,6 +230,86 @@ export interface paths {
         patch: operations["patch_card_cardholder_api_cards__card_id__cardholder_patch"];
         trace?: never;
     };
+    "/api/bank/months/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bank Month
+         * @description Rows posted in the month. 404 when no accepted statement covers the month.
+         */
+        get: operations["bank_month_api_bank_months__month__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/overview/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Card + bank month. 404 when neither a card bill nor a bank statement covers it.
+         */
+        get: operations["overview_api_overview__month__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categorization/merchants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Categorization Queue
+         * @description Merchants by total impact; pending = no owner category or treatment rule yet.
+         */
+        get: operations["categorization_queue_api_categorization_merchants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchant-classifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classify Merchant
+         * @description Set the merchant's category and/or bank treatment, merchant-wide (D12, D16).
+         */
+        post: operations["classify_merchant_api_merchant_classifications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -285,6 +365,104 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * BankMonthDetail
+         * @description Checking-account rows posted in the month (D13). Amounts are positive totals.
+         */
+        BankMonthDetail: {
+            /** Month */
+            month: string;
+            /**
+             * Currency
+             * @default BRL
+             * @constant
+             */
+            currency: "BRL";
+            /** Statements */
+            statements: components["schemas"]["BankStatementSummary"][];
+            /** Income Centavos */
+            income_centavos: number;
+            /** Expense Centavos */
+            expense_centavos: number;
+            /** Transfer Centavos */
+            transfer_centavos: number;
+            /** Card Payment Centavos */
+            card_payment_centavos: number;
+            /** Net Centavos */
+            net_centavos: number;
+            /** Filters Applied */
+            filters_applied: boolean;
+            /** Categories */
+            categories: components["schemas"]["Breakdown"][];
+            /** Transactions */
+            transactions: components["schemas"]["BankTransactionView"][];
+        };
+        /** BankStatementSummary */
+        BankStatementSummary: {
+            /** Id */
+            id: string;
+            /** Bank Account Id */
+            bank_account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Account Last4 */
+            account_last4: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Ledger Balance Centavos */
+            ledger_balance_centavos: number | null;
+            /** Balance As Of */
+            balance_as_of: string | null;
+        };
+        /** BankTransactionView */
+        BankTransactionView: {
+            /** Id */
+            id: string;
+            /** Bank Account Id */
+            bank_account_id: string;
+            /** Account Last4 */
+            account_last4: string;
+            /**
+             * Posted Date
+             * Format: date
+             */
+            posted_date: string;
+            /** Raw Posted */
+            raw_posted: string;
+            /** Month */
+            month: string;
+            /** Description */
+            description: string;
+            /** Merchant Key */
+            merchant_key: string;
+            /** Amount Centavos */
+            amount_centavos: number;
+            /** Trntype */
+            trntype: string;
+            /**
+             * Treatment
+             * @enum {string}
+             */
+            treatment: "expense" | "income" | "transfer" | "card_payment";
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Card Statement Id */
+            card_statement_id: string | null;
+            /** Card Statement Month */
+            card_statement_month: string | null;
+            /** Review Reason */
+            review_reason: string | null;
+        };
         /** Breakdown */
         Breakdown: {
             /** Id */
@@ -293,6 +471,19 @@ export interface components {
             label: string;
             /** Amount Centavos */
             amount_centavos: number;
+        };
+        /** CardPaymentView */
+        CardPaymentView: {
+            /** Card Statement Id */
+            card_statement_id: string;
+            /** Card Month */
+            card_month: string;
+            /** Amount Due Centavos */
+            amount_due_centavos: number;
+            /** Paid Centavos */
+            paid_centavos: number;
+            /** Paid On */
+            paid_on: string | null;
         };
         /** CardView */
         CardView: {
@@ -343,6 +534,15 @@ export interface components {
             /** Categories */
             categories: components["schemas"]["CategoryView"][];
         };
+        /** CategorizationQueue */
+        CategorizationQueue: {
+            /** Pending Count */
+            pending_count: number;
+            /** Reviewed Count */
+            reviewed_count: number;
+            /** Merchants */
+            merchants: components["schemas"]["MerchantSummary"][];
+        };
         /** CategoryUpdateRequest */
         CategoryUpdateRequest: {
             /** Category Id */
@@ -367,6 +567,44 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * CombinedMonth
+         * @description Card spending by due month plus bank expenses by posting month.
+         */
+        CombinedMonth: {
+            /** Month */
+            month: string;
+            /**
+             * Currency
+             * @default BRL
+             * @constant
+             */
+            currency: "BRL";
+            /** Card Available */
+            card_available: boolean;
+            /** Bank Available */
+            bank_available: boolean;
+            /** Card Spending Centavos */
+            card_spending_centavos: number | null;
+            /** Card Amount Due Centavos */
+            card_amount_due_centavos: number | null;
+            /** Bank Expense Centavos */
+            bank_expense_centavos: number | null;
+            /** Bank Income Centavos */
+            bank_income_centavos: number | null;
+            /** Spending Centavos */
+            spending_centavos: number;
+            /** Income Centavos */
+            income_centavos: number;
+            /** Net Centavos */
+            net_centavos: number;
+            /** Categories */
+            categories: components["schemas"]["Breakdown"][];
+            /** Card Payments */
+            card_payments: components["schemas"]["CardPaymentView"][];
+            /** Unreviewed Merchants */
+            unreviewed_merchants: number;
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -410,6 +648,13 @@ export interface components {
             report_month: string | null;
             /** Warnings */
             warnings: components["schemas"]["ImportWarning"][];
+            /** Document Kind */
+            document_kind?: ("card_bill" | "bank_statement") | null;
+            /**
+             * Report Months
+             * @default []
+             */
+            report_months: string[];
         };
         /** ImportResult */
         ImportResult: {
@@ -453,6 +698,52 @@ export interface components {
         LogoutResponse: {
             /** Authenticated */
             authenticated: boolean;
+        };
+        /**
+         * MerchantClassificationRequest
+         * @description Merchant key travels in the body, never the URL, so access logs never hold it.
+         */
+        MerchantClassificationRequest: {
+            /** Merchant Key */
+            merchant_key: string;
+            /** Category Id */
+            category_id?: string | null;
+            /** Treatment */
+            treatment?: ("expense" | "income" | "transfer") | null;
+        };
+        /** MerchantClassificationResult */
+        MerchantClassificationResult: {
+            /** Merchant Key */
+            merchant_key: string;
+            /** Category Id */
+            category_id: string;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer") | null;
+            /** Affected Card Transactions */
+            affected_card_transactions: number;
+            /** Affected Bank Transactions */
+            affected_bank_transactions: number;
+        };
+        /** MerchantSummary */
+        MerchantSummary: {
+            /** Merchant Key */
+            merchant_key: string;
+            /** Description */
+            description: string;
+            /** Sources */
+            sources: ("card" | "bank")[];
+            /** Transaction Count */
+            transaction_count: number;
+            /** Total Centavos */
+            total_centavos: number;
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer") | null;
+            /** Reviewed */
+            reviewed: boolean;
         };
         /** MonthPoint */
         MonthPoint: {
@@ -874,6 +1165,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/pdf": string;
+                "application/x-ofx": string;
             };
         };
         responses: {
@@ -1282,6 +1574,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    bank_month_api_bank_months__month__get: {
+        parameters: {
+            query?: {
+                category_id?: string | null;
+                treatment?: ("expense" | "income" | "transfer" | "card_payment") | null;
+            };
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankMonthDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    overview_api_overview__month__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombinedMonth"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    categorization_queue_api_categorization_merchants_get: {
+        parameters: {
+            query?: {
+                status?: "pending" | "all";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizationQueue"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    classify_merchant_api_merchant_classifications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MerchantClassificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantClassificationResult"];
                 };
             };
             /** @description Bad Request */

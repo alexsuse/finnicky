@@ -15,3 +15,27 @@ columns, cross-page context and excluded summary/offer amounts. It is deliberate
 artificial and does NOT establish Itaú layout compatibility. ING-01 adds realistic
 synthetic layout variants and expected normalized drafts. Do not copy the user's PDF
 or extracted text into this directory.
+
+## Synthetic checking-account statements (FND-03)
+
+`synthetic-bank-statement.ofx` and `synthetic-bank-statement-overlap.ofx` are hand-written
+Itaú-style OFX 1.02 (SGML) files. Every memo starts with `SINTETICO`; bank 0341 and
+account `0000999990` are fabricated. Expected values in `expected-bank.json` were
+calculated by hand from the rows below, not from application code.
+
+Main file, period 2026-11-01..2026-12-31, 10 rows:
+- Nov: salary +5000.00; two identical legitimate PIX -150.00 (FITIDs 2 and 3); CDB
+  application -1000.00; rent boleto -432.00 on 11-20 (same amount as the card bill but
+  15 days before its due date, so never a card payment); yield +25.50.
+- Dec: -432.00 on 12-04 is the only debit equal to `layout-exercise.pdf`'s amount due
+  (432.00, due 2026-12-05) within five days, so it is that bill's payment; pharmacy
+  -89.90; pharmacy credit +20.00; CDB redemption +300.00.
+
+Default treatments by sign (no owner rules): November income 5025.50, expense 1732.00,
+net 3293.50. December with the card bill imported: income 320.00, expense 89.90, card
+payment 432.00 (not spending), net 230.10; without the bill the 432.00 debit is an
+expense (521.90). Combined December with the bill: card spending 412.00 + bank expense
+89.90 = 501.90 spending, income 320.00, net -181.90.
+
+The overlap file, period 2026-12-01..2027-01-10, repeats the four December rows with the
+same FITIDs (4 duplicates) and adds one new row: -60.00 on 2027-01-05.

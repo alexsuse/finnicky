@@ -17,6 +17,10 @@ were handled in order in the coordinator checkout.
 | FND-02 | Merchant key, merchant rules schema, shared PDF import, contracts | E2E-01 | Coordinator | Integrated |
 | CAT-02 | Merchant-wide categorization | FND-02 | Finance, import category assignment, monthly UI | Integrated; private sample verified |
 | ING-03 | Choose bills to import (upload) | FND-02 | Import API/config, import UI | Integrated; private sample verified |
+| FND-03 | Bank schema, OFX dispatch, synthetic OFX, contracts | ING-03, CAT-02 | Coordinator | In progress |
+| ING-04 | Itaú OFX import and card-payment matching | FND-03 | OFX adapter and bank persistence | Planned |
+| RPT-02 | Bank month, combined month, categorization API | FND-03 | Bank reporting and classification API | Planned |
+| UI-03 | Statement and combined month views, categorization flow | FND-03 | Browser views | Planned |
 
 ## Issue acceptance and bounded runs
 
@@ -90,6 +94,31 @@ header, never the URL) and imported through `import_pdf_bytes` with the same lim
 deduplication and review rules as a folder scan. Bytes persist in the local immutable
 archive. The inbox becomes optional; folder scan is offered only when configured.
 Authenticated and CSRF-protected; serialized with scans.
+
+### FND-03
+Coordinator groundwork for checking-account statements: bank account, statement and
+transaction tables, merchant treatment rules, content-based import dispatch (PDF bill or
+OFX), archive keys for both formats, a synthetic OFX fixture with independent expected
+totals, and API contracts with stub routes.
+
+### ING-04
+Parse Itaú OFX 1.02 (SGML, charset from the header) into integer centavos, preserving
+raw dates and memo text. Bind the account by bank ID plus full account ID, never last
+four digits. Deduplicate rows by (account, FITID) across overlapping files; a reused
+FITID with different data sends the file to review. Files with warnings create no rows.
+Link a card-bill payment when exactly one debit equals a bill's amount due within five
+days of its due date, in either import order; ambiguity is flagged, never guessed.
+
+### RPT-02
+Bank month detail by posting date; combined month = card spending (due month) + bank
+expenses (posting month). Payments of card bills and transfers are never spending or
+income. Categorization queue of merchants without a reviewed rule, card and bank, by
+amount; merchant-wide classification (category and, for bank rows, treatment) with the
+merchant key in the request body, never the URL.
+
+### UI-03
+Extrato view, combined month view (both with month navigation), and a categorization
+flow that works through the merchant queue with progress. Import view accepts OFX.
 
 ## Handoff / evidence ledger
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.

@@ -49,6 +49,25 @@ unconfirmed printed names by the corresponding card ID.
   archive and review rules as a folder scan and returns the completed `ImportResult`
   for a one-file run. 409 while another import is running; 413 over the size limit.
   Uploaded bytes persist in the local archive.
+- Uploads also accept one OFX statement as `application/x-ofx` (FND-03). The importer is
+  chosen from the file's content, not its media type or name; folder scans include
+  `.ofx` files. `ImportFile` adds `document_kind` (`card_bill` or `bank_statement`) and
+  `report_months` (every month the file contributes rows to). Original downloads keep the
+  file's own format.
+- GET /api/bank/months/{month} (RPT-02): checking-account rows posted in the month, with
+  income, expense, transfer and card-payment totals (positive centavos), net = income -
+  expense, expense categories, and covering statements. Optional `category_id` and
+  `treatment` filters. 404 when no accepted statement covers the month.
+- GET /api/overview/{month} (RPT-02): combined month. Card spending by due month plus
+  bank expenses by posting month, bank income, net, merged categories, bills paid this
+  month, and the count of unreviewed merchants. 404 when neither source covers the month.
+- GET /api/categorization/merchants?status=pending|all&limit=N (RPT-02): merchants across
+  card and bank rows ordered by total absolute amount, each with sources, count, current
+  category, bank treatment, and whether an owner rule exists.
+- POST /api/merchant-classifications (RPT-02): `{merchant_key, category_id?, treatment?}`
+  in the body (never the URL). CSRF-protected. Sets the merchant's category and/or bank
+  treatment for every past and future row; returns affected card and bank row counts.
+  Card-payment rows keep their treatment; `card_payment` cannot be set by the owner.
 - PATCH /api/transactions/{id}/category: category ID. Sets the category for the
   transaction's merchant: every past and future transaction with the same `merchant_key`
   takes it (CAT-02). Returns `{transaction, merchant_key, category_id,

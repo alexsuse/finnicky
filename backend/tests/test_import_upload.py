@@ -226,7 +226,7 @@ def test_unexpected_failure_marks_run_failed_without_details(engine, inboxless, 
     def explode(*args, **kwargs):
         raise ValueError("synthetic secret detail")
 
-    monkeypatch.setattr(imports_api, "import_pdf_bytes", explode)
+    monkeypatch.setattr(imports_api, "import_document_bytes", explode)
     response = _upload(client, headers, FIXTURE.read_bytes())
     assert response.status_code == 200
     assert response.json()["status"] == "failed"

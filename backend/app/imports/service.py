@@ -421,6 +421,57 @@ def _check_pdf_page_count(data: bytes, max_pages: int) -> None:
             raise ValueError("PDF exceeds maximum allowed page count")
 
 
+def detect_document_kind(data: bytes) -> str | None:
+    """Return 'pdf' or 'ofx' from the file's own bytes; extensions are never trusted."""
+    if data.startswith(b"%PDF-"):
+        return "pdf"
+    head = data[:512].lstrip(b"\xef\xbb\xbf \t\r\n")
+    if head.startswith(b"OFXHEADER:") or (head.startswith(b"<?xml") and b"<?OFX" in head):
+        return "ofx"
+    return None
+
+
+def import_document_bytes(
+    engine: Engine,
+    *,
+    run_id: str,
+    filename: str,
+    data: bytes,
+    archive_dir: Path,
+    account_source_key: str = "itau",
+    limits: ImportLimits | None = None,
+) -> None:
+    """Import one uploaded or scanned file: a PDF card bill or an OFX bank statement."""
+    if detect_document_kind(data) == "ofx":
+        from app.imports.ofx.service import import_ofx_bytes
+
+        cfg = limits or ImportLimits()
+        if len(data) > cfg.max_pdf_bytes:
+            with Session(engine) as session, session.begin():
+                _record_failed_run_file(
+                    session,
+                    run_id=run_id,
+                    filename=filename,
+                    code="file_size_limit",
+                    message="File exceeds maximum allowed size",
+                )
+            return
+        import_ofx_bytes(
+            engine, run_id=run_id, filename=filename, data=data, archive_dir=archive_dir
+        )
+        return
+    # PDFs and unknown content go through the PDF path, which rejects non-PDF headers.
+    import_pdf_bytes(
+        engine,
+        run_id=run_id,
+        filename=filename,
+        data=data,
+        archive_dir=archive_dir,
+        account_source_key=account_source_key,
+        limits=limits,
+    )
+
+
 def import_pdf_bytes(
     engine: Engine,
     *,
@@ -646,7 +697,7 @@ def run_inbox_scan(
         pdf_processed = 0
 
         for entry in entries:
-            if entry.suffix.lower() != ".pdf":
+            if entry.suffix.lower() not in (".pdf", ".ofx"):
                 continue
             if pdf_processed >= cfg.max_files_per_run:
                 break
@@ -702,7 +753,7 @@ def run_inbox_scan(
                     )
                 continue
 
-            import_pdf_bytes(
+            import_document_bytes(
                 engine,
                 run_id=run_id,
                 filename=entry.name,

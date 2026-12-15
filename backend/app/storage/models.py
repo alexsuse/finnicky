@@ -117,6 +117,99 @@ class MerchantCategory(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+TREATMENTS = ("expense", "income", "transfer", "card_payment")
+
+
+class MerchantTreatment(Base):
+    """How every bank transaction of a merchant counts: expense, income or transfer."""
+
+    __tablename__ = "merchant_treatments"
+    __table_args__ = (
+        CheckConstraint(
+            "treatment IN ('expense', 'income', 'transfer')", name="ck_merchant_treatment"
+        ),
+    )
+    merchant_key: Mapped[str] = mapped_column(primary_key=True)
+    treatment: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BankAccount(Base):
+    """A checking account, identified by institution, bank ID and the full account ID."""
+
+    __tablename__ = "bank_accounts"
+    __table_args__ = (UniqueConstraint("institution", "bank_id", "account_number"),)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    institution: Mapped[str]
+    bank_id: Mapped[str]
+    account_number: Mapped[str]  # Full printed account ID; display only last4.
+    last4: Mapped[str] = mapped_column(String(4))
+    label: Mapped[str]
+
+
+class BankStatement(Base):
+    """One imported statement file. Only accepted statements contribute rows."""
+
+    __tablename__ = "bank_statements"
+    __table_args__ = (
+        CheckConstraint("status IN ('accepted', 'needs_review')", name="ck_bank_statement_status"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    bank_account_id: Mapped[str] = mapped_column(ForeignKey("bank_accounts.id"), index=True)
+    source_document_id: Mapped[str] = mapped_column(
+        ForeignKey("source_documents.id"), unique=True
+    )
+    raw_period_start: Mapped[str]
+    raw_period_end: Mapped[str]
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    ledger_balance_centavos: Mapped[int | None] = mapped_column(Integer, default=None)
+    balance_as_of: Mapped[date | None] = mapped_column(Date, default=None)
+    status: Mapped[str]
+    new_row_count: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_row_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class BankTransaction(Base):
+    """A checking-account row, unique per account by the bank's FITID.
+
+    Reported in the calendar month of ``posted_date``. Signed integer centavos: debits are
+    negative. ``treatment`` decides how the row counts (D14): card payments and transfers
+    are neither spending nor income.
+    """
+
+    __tablename__ = "bank_transactions"
+    __table_args__ = (
+        UniqueConstraint("bank_account_id", "fitid"),
+        CheckConstraint(
+            "treatment IN ('expense', 'income', 'transfer', 'card_payment')",
+            name="ck_bank_transaction_treatment",
+        ),
+        CheckConstraint(
+            "treatment != 'card_payment' OR amount_centavos < 0",
+            name="ck_bank_transaction_card_payment_debit",
+        ),
+        Index("ix_bank_transactions_month_treatment", "month", "treatment"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    bank_account_id: Mapped[str] = mapped_column(ForeignKey("bank_accounts.id"), index=True)
+    bank_statement_id: Mapped[str] = mapped_column(ForeignKey("bank_statements.id"), index=True)
+    fitid: Mapped[str]
+    trntype: Mapped[str]
+    raw_posted: Mapped[str]
+    posted_date: Mapped[date] = mapped_column(Date)
+    month: Mapped[str] = mapped_column(String(7))
+    amount_centavos: Mapped[int] = mapped_column(Integer)
+    memo: Mapped[str]
+    merchant_key: Mapped[str] = mapped_column(index=True)
+    category_id: Mapped[str] = mapped_column(ForeignKey("categories.id"), index=True)
+    treatment: Mapped[str]
+    card_statement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("statements.id"), index=True, default=None
+    )
+    review_reason: Mapped[str | None] = mapped_column(default=None)
+
+
 class ImportRun(Base):
     __tablename__ = "import_runs"
     __table_args__ = (

@@ -41,6 +41,20 @@ an automatically invented balancing amount. The fixture uses a carried balance a
 payment that cancel. Real importer also reconciles printed card/section subtotals;
 domestic subtotals must not be mistaken for totals including international spending.
 
+## Checking accounts (FND-03)
+- `bank_accounts`: institution, bank ID and full account ID (unique together); only the
+  last four digits are displayed. Never matched by last four alone.
+- `bank_statements`: one per imported OFX file (unique source document), raw and parsed
+  period, ledger balance and date, status accepted or needs_review, new and duplicate
+  row counts.
+- `bank_transactions`: unique (account, FITID); raw posted text and parsed date, `month`
+  = posting month; signed integer centavos (debits negative); memo, `merchant_key`,
+  category, `treatment` in (expense, income, transfer, card_payment), optional link to
+  the paid card `statements` row, optional review reason. A card payment must be a debit.
+- `merchant_treatments`: owner treatment (expense, income, transfer) per merchant key.
+- Month totals: expense = -sum(expense rows), income = sum(income rows); transfers and
+  card payments are excluded from both. Only rows of accepted statements count.
+
 ## Identity and dates
 The real adapter needs explicit account binding and statement identity (account, due
 date, and available printed identifiers), not just filename/date. Replacement cards can

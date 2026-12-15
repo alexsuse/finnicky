@@ -331,7 +331,7 @@
           "imports"
         ],
         "summary": "Upload",
-        "description": "Import one PDF sent as the raw request body (ING-03).",
+        "description": "Import one PDF card bill or OFX bank statement sent as the raw request body.",
         "operationId": "upload_api_import_uploads_post",
         "responses": {
           "200": {
@@ -379,6 +379,12 @@
           "required": true,
           "content": {
             "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/x-ofx": {
               "schema": {
                 "type": "string",
                 "format": "binary"
@@ -880,6 +886,314 @@
         }
       }
     },
+    "/api/bank/months/{month}": {
+      "get": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Bank Month",
+        "description": "Rows posted in the month. 404 when no accepted statement covers the month.",
+        "operationId": "bank_month_api_bank_months__month__get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "Month"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "treatment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "expense",
+                    "income",
+                    "transfer",
+                    "card_payment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Treatment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankMonthDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/overview/{month}": {
+      "get": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Overview",
+        "description": "Card + bank month. 404 when neither a card bill nor a bank statement covers it.",
+        "operationId": "overview_api_overview__month__get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CombinedMonth"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/categorization/merchants": {
+      "get": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Categorization Queue",
+        "description": "Merchants by total impact; pending = no owner category or treatment rule yet.",
+        "operationId": "categorization_queue_api_categorization_merchants_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "all"
+              ],
+              "type": "string",
+              "default": "pending",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizationQueue"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/merchant-classifications": {
+      "post": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Classify Merchant",
+        "description": "Set the merchant's category and/or bank treatment, merchant-wide (D12, D16).",
+        "operationId": "classify_merchant_api_merchant_classifications_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantClassificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantClassificationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -1114,6 +1428,261 @@
   },
   "components": {
     "schemas": {
+      "BankMonthDetail": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL",
+            "title": "Currency",
+            "default": "BRL"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/BankStatementSummary"
+            },
+            "type": "array",
+            "title": "Statements"
+          },
+          "income_centavos": {
+            "type": "integer",
+            "title": "Income Centavos"
+          },
+          "expense_centavos": {
+            "type": "integer",
+            "title": "Expense Centavos"
+          },
+          "transfer_centavos": {
+            "type": "integer",
+            "title": "Transfer Centavos"
+          },
+          "card_payment_centavos": {
+            "type": "integer",
+            "title": "Card Payment Centavos"
+          },
+          "net_centavos": {
+            "type": "integer",
+            "title": "Net Centavos"
+          },
+          "filters_applied": {
+            "type": "boolean",
+            "title": "Filters Applied"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/BankTransactionView"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "statements",
+          "income_centavos",
+          "expense_centavos",
+          "transfer_centavos",
+          "card_payment_centavos",
+          "net_centavos",
+          "filters_applied",
+          "categories",
+          "transactions"
+        ],
+        "title": "BankMonthDetail",
+        "description": "Checking-account rows posted in the month (D13). Amounts are positive totals."
+      },
+      "BankStatementSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "bank_account_id": {
+            "type": "string",
+            "title": "Bank Account Id"
+          },
+          "account_label": {
+            "type": "string",
+            "title": "Account Label"
+          },
+          "account_last4": {
+            "type": "string",
+            "title": "Account Last4"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "ledger_balance_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Balance Centavos"
+          },
+          "balance_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bank_account_id",
+          "account_label",
+          "account_last4",
+          "period_start",
+          "period_end",
+          "ledger_balance_centavos",
+          "balance_as_of"
+        ],
+        "title": "BankStatementSummary"
+      },
+      "BankTransactionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "bank_account_id": {
+            "type": "string",
+            "title": "Bank Account Id"
+          },
+          "account_last4": {
+            "type": "string",
+            "title": "Account Last4"
+          },
+          "posted_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Posted Date"
+          },
+          "raw_posted": {
+            "type": "string",
+            "title": "Raw Posted"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "amount_centavos": {
+            "type": "integer",
+            "title": "Amount Centavos"
+          },
+          "trntype": {
+            "type": "string",
+            "title": "Trntype"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income",
+              "transfer",
+              "card_payment"
+            ],
+            "title": "Treatment"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "card_statement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Statement Id"
+          },
+          "card_statement_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Statement Month"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bank_account_id",
+          "account_last4",
+          "posted_date",
+          "raw_posted",
+          "month",
+          "description",
+          "merchant_key",
+          "amount_centavos",
+          "trntype",
+          "treatment",
+          "category_id",
+          "category",
+          "card_statement_id",
+          "card_statement_month",
+          "review_reason"
+        ],
+        "title": "BankTransactionView"
+      },
       "Breakdown": {
         "properties": {
           "id": {
@@ -1143,6 +1712,47 @@
           "amount_centavos"
         ],
         "title": "Breakdown"
+      },
+      "CardPaymentView": {
+        "properties": {
+          "card_statement_id": {
+            "type": "string",
+            "title": "Card Statement Id"
+          },
+          "card_month": {
+            "type": "string",
+            "title": "Card Month"
+          },
+          "amount_due_centavos": {
+            "type": "integer",
+            "title": "Amount Due Centavos"
+          },
+          "paid_centavos": {
+            "type": "integer",
+            "title": "Paid Centavos"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_statement_id",
+          "card_month",
+          "amount_due_centavos",
+          "paid_centavos",
+          "paid_on"
+        ],
+        "title": "CardPaymentView"
       },
       "CardView": {
         "properties": {
@@ -1290,6 +1900,32 @@
         ],
         "title": "CategoriesResponse"
       },
+      "CategorizationQueue": {
+        "properties": {
+          "pending_count": {
+            "type": "integer",
+            "title": "Pending Count"
+          },
+          "reviewed_count": {
+            "type": "integer",
+            "title": "Reviewed Count"
+          },
+          "merchants": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantSummary"
+            },
+            "type": "array",
+            "title": "Merchants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending_count",
+          "reviewed_count",
+          "merchants"
+        ],
+        "title": "CategorizationQueue"
+      },
       "CategoryUpdateRequest": {
         "properties": {
           "category_id": {
@@ -1349,6 +1985,120 @@
           "name"
         ],
         "title": "CategoryView"
+      },
+      "CombinedMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL",
+            "title": "Currency",
+            "default": "BRL"
+          },
+          "card_available": {
+            "type": "boolean",
+            "title": "Card Available"
+          },
+          "bank_available": {
+            "type": "boolean",
+            "title": "Bank Available"
+          },
+          "card_spending_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Spending Centavos"
+          },
+          "card_amount_due_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Amount Due Centavos"
+          },
+          "bank_expense_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Expense Centavos"
+          },
+          "bank_income_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Income Centavos"
+          },
+          "spending_centavos": {
+            "type": "integer",
+            "title": "Spending Centavos"
+          },
+          "income_centavos": {
+            "type": "integer",
+            "title": "Income Centavos"
+          },
+          "net_centavos": {
+            "type": "integer",
+            "title": "Net Centavos"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "card_payments": {
+            "items": {
+              "$ref": "#/components/schemas/CardPaymentView"
+            },
+            "type": "array",
+            "title": "Card Payments"
+          },
+          "unreviewed_merchants": {
+            "type": "integer",
+            "title": "Unreviewed Merchants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "card_available",
+          "bank_available",
+          "card_spending_centavos",
+          "card_amount_due_centavos",
+          "bank_expense_centavos",
+          "bank_income_centavos",
+          "spending_centavos",
+          "income_centavos",
+          "net_centavos",
+          "categories",
+          "card_payments",
+          "unreviewed_merchants"
+        ],
+        "title": "CombinedMonth",
+        "description": "Card spending by due month plus bank expenses by posting month."
       },
       "ErrorDetail": {
         "properties": {
@@ -1460,6 +2210,29 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "document_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "card_bill",
+                  "bank_statement"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Kind"
+          },
+          "report_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Report Months",
+            "default": []
           }
         },
         "type": "object",
@@ -1592,6 +2365,165 @@
           "authenticated"
         ],
         "title": "LogoutResponse"
+      },
+      "MerchantClassificationRequest": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Merchant Key"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key"
+        ],
+        "title": "MerchantClassificationRequest",
+        "description": "Merchant key travels in the body, never the URL, so access logs never hold it."
+      },
+      "MerchantClassificationResult": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "affected_card_transactions": {
+            "type": "integer",
+            "title": "Affected Card Transactions"
+          },
+          "affected_bank_transactions": {
+            "type": "integer",
+            "title": "Affected Bank Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key",
+          "category_id",
+          "treatment",
+          "affected_card_transactions",
+          "affected_bank_transactions"
+        ],
+        "title": "MerchantClassificationResult"
+      },
+      "MerchantSummary": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sources": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "card",
+                "bank"
+              ]
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          },
+          "total_centavos": {
+            "type": "integer",
+            "title": "Total Centavos"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "title": "Reviewed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key",
+          "description",
+          "sources",
+          "transaction_count",
+          "total_centavos",
+          "category_id",
+          "category",
+          "treatment",
+          "reviewed"
+        ],
+        "title": "MerchantSummary"
       },
       "MonthPoint": {
         "properties": {

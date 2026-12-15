@@ -113,3 +113,116 @@ class CardholderView(BaseModel):
 
 class CardholdersResponse(BaseModel):
     cardholders: list[CardholderView]
+
+
+# --- Checking-account statements, combined month and categorization (FND-03) ---
+
+Treatment = Literal["expense", "income", "transfer", "card_payment"]
+OwnerTreatment = Literal["expense", "income", "transfer"]
+
+
+class BankTransactionView(BaseModel):
+    id: str
+    bank_account_id: str
+    account_last4: str
+    posted_date: date
+    raw_posted: str
+    month: str
+    description: str
+    merchant_key: str
+    amount_centavos: int  # Signed: debits are negative.
+    trntype: str
+    treatment: Treatment
+    category_id: str
+    category: str
+    card_statement_id: str | None
+    card_statement_month: str | None
+    review_reason: str | None
+
+
+class BankStatementSummary(BaseModel):
+    id: str
+    bank_account_id: str
+    account_label: str
+    account_last4: str
+    period_start: date
+    period_end: date
+    ledger_balance_centavos: int | None
+    balance_as_of: date | None
+
+
+class BankMonthDetail(BaseModel):
+    """Checking-account rows posted in the month (D13). Amounts are positive totals."""
+
+    month: str
+    currency: Literal["BRL"] = "BRL"
+    statements: list[BankStatementSummary]
+    income_centavos: int
+    expense_centavos: int
+    transfer_centavos: int
+    card_payment_centavos: int
+    net_centavos: int  # income - expense; transfers and card payments excluded (D14).
+    filters_applied: bool
+    categories: list[Breakdown]  # Expense rows only.
+    transactions: list[BankTransactionView]
+
+
+class CardPaymentView(BaseModel):
+    card_statement_id: str
+    card_month: str
+    amount_due_centavos: int
+    paid_centavos: int
+    paid_on: date | None
+
+
+class CombinedMonth(BaseModel):
+    """Card spending by due month plus bank expenses by posting month."""
+
+    month: str
+    currency: Literal["BRL"] = "BRL"
+    card_available: bool
+    bank_available: bool
+    card_spending_centavos: int | None
+    card_amount_due_centavos: int | None
+    bank_expense_centavos: int | None
+    bank_income_centavos: int | None
+    spending_centavos: int
+    income_centavos: int
+    net_centavos: int
+    categories: list[Breakdown]  # Card spending + bank expenses by category.
+    card_payments: list[CardPaymentView]  # Bills whose payment was posted this month.
+    unreviewed_merchants: int
+
+
+class MerchantSummary(BaseModel):
+    merchant_key: str
+    description: str  # A representative printed description.
+    sources: list[Literal["card", "bank"]]
+    transaction_count: int
+    total_centavos: int  # Sum of absolute amounts, for ordering by impact.
+    category_id: str
+    category: str
+    treatment: OwnerTreatment | None  # Bank merchants only; None for card-only merchants.
+    reviewed: bool  # True when an owner category or treatment rule exists.
+
+
+class CategorizationQueue(BaseModel):
+    pending_count: int
+    reviewed_count: int
+    merchants: list[MerchantSummary]
+
+
+class MerchantClassificationRequest(BaseModel):
+    """Merchant key travels in the body, never the URL, so access logs never hold it."""
+
+    merchant_key: str = Field(min_length=1)
+    category_id: str | None = None
+    treatment: OwnerTreatment | None = None
+
+
+class MerchantClassificationResult(BaseModel):
+    merchant_key: str
+    category_id: str
+    treatment: OwnerTreatment | None
+    affected_card_transactions: int
+    affected_bank_transactions: int

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app.api.auth import router as auth_router
+from app.api.bank import router as bank_router
 from app.api.finance import router as finance_router
 from app.api.imports import ImportConfig
 from app.api.imports import router as imports_router
@@ -61,6 +62,7 @@ def create_app(engine=None, *, import_config=None):
     app.include_router(auth_router)
     app.include_router(imports_router)
     app.include_router(finance_router)
+    app.include_router(bank_router)
 
     @app.exception_handler(HTTPException)
     async def http_error(_, exc):

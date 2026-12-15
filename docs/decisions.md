@@ -14,6 +14,10 @@
 | D10 | Real statements stay outside Git | Financial privacy; synthetic fixtures are independently specified |
 | D11 | Owner may upload chosen PDFs; inbox optional | Uploads send bytes, never server paths, through the scan's validation; revisit if multi-user |
 | D12 | Categories are merchant-wide, no per-row exceptions | Owner choice; conservative key (case, accents, whitespace) so rules never reach other merchants |
+| D13 | Checking accounts via Itaú OFX; bank rows report by posting date | Structured export with FITIDs; card bills keep the due month |
+| D14 | Card-bill payments and transfers are neither spending nor income | Card purchases already count via the bill; avoid double counting |
+| D15 | Card payment linked only on a unique exact amount within 5 days of due date | Memo text does not name the bill; ambiguity goes to review |
+| D16 | Bank treatment (expense, income, transfer) is merchant-wide like categories | Same rule model as D12; PIX memos with distinct names stay separate |
 
 Working choices to revisit before relevant issue: host machine/private-network setup,
 backup encryption/key recovery, revised-bill UX, and initial category taxonomy.
