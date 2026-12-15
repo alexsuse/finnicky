@@ -1,0 +1,483 @@
+"""Checking-account month, combined month and merchant categorization (RPT-02).
+
+All amounts are integer centavos. Only rows of accepted bank statements and accepted card
+statements count. Bank rows are signed (debits negative); card payments and transfers are
+neither spending nor income (D14). Never log descriptions or amounts from here.
+"""
+
+import calendar
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.api.schemas import (
+    BankMonthDetail,
+    BankStatementSummary,
+    BankTransactionView,
+    Breakdown,
+    CardPaymentView,
+    CategorizationQueue,
+    CombinedMonth,
+    MerchantClassificationResult,
+    MerchantSummary,
+)
+from app.finance.service import InvalidReferenceError, NotFoundError
+from app.reporting.service import detail as card_month_detail
+from app.storage.models import (
+    BankAccount,
+    BankStatement,
+    BankTransaction,
+    Category,
+    MerchantCategory,
+    MerchantTreatment,
+    Statement,
+    Transaction,
+)
+
+ACCEPTED = "accepted"
+CARD_PAYMENT = "card_payment"
+
+
+def _month_bounds(month: str) -> tuple[date, date]:
+    year, mon = (int(part) for part in month.split("-"))
+    return date(year, mon, 1), date(year, mon, calendar.monthrange(year, mon)[1])
+
+
+def _breakdown(values: dict[tuple[str, str], int]) -> list[Breakdown]:
+    """Same ordering as the card month report: by label."""
+    return [
+        Breakdown(id=key, label=label, amount_centavos=amount)
+        for (key, label), amount in sorted(
+            values.items(), key=lambda item: (item[0][1], item[0][0] or "")
+        )
+    ]
+
+
+@dataclass(frozen=True)
+class BankTotals:
+    income: int
+    expense: int
+    transfer: int
+    card_payment: int
+
+    @property
+    def net(self) -> int:
+        return self.income - self.expense
+
+
+def _totals(rows: list[BankTransaction]) -> BankTotals:
+    sums = defaultdict(int)
+    transfer = 0
+    for row in rows:
+        sums[row.treatment] += row.amount_centavos
+        if row.treatment == "transfer":
+            transfer += abs(row.amount_centavos)
+    return BankTotals(
+        income=sums["income"],
+        expense=-sums["expense"],
+        transfer=transfer,
+        card_payment=-sums[CARD_PAYMENT],
+    )
+
+
+def _covering_statements(db: Session, month: str) -> list[BankStatementSummary]:
+    first, last = _month_bounds(month)
+    rows = db.execute(
+        select(BankStatement, BankAccount)
+        .join(BankAccount, BankStatement.bank_account_id == BankAccount.id)
+        .where(
+            BankStatement.status == ACCEPTED,
+            BankStatement.period_start <= last,
+            BankStatement.period_end >= first,
+        )
+        .order_by(BankStatement.period_start, BankStatement.id)
+    ).all()
+    return [
+        BankStatementSummary(
+            id=statement.id,
+            bank_account_id=account.id,
+            account_label=account.label,
+            account_last4=account.last4,
+            period_start=statement.period_start,
+            period_end=statement.period_end,
+            ledger_balance_centavos=statement.ledger_balance_centavos,
+            balance_as_of=statement.balance_as_of,
+        )
+        for statement, account in rows
+    ]
+
+
+def bank_month(
+    db: Session,
+    month: str,
+    *,
+    category_id: str | None = None,
+    treatment: str | None = None,
+) -> BankMonthDetail | None:
+    """Rows posted in ``month``; None when no accepted statement covers it and it has no rows.
+
+    Filters narrow ``transactions`` only; totals and categories cover the whole month.
+    """
+    statements = _covering_statements(db, month)
+    rows = db.execute(
+        select(BankTransaction, BankAccount, Category, Statement.month)
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .join(BankAccount, BankTransaction.bank_account_id == BankAccount.id)
+        .join(Category, BankTransaction.category_id == Category.id)
+        .outerjoin(Statement, BankTransaction.card_statement_id == Statement.id)
+        .where(BankTransaction.month == month, BankStatement.status == ACCEPTED)
+        .order_by(BankTransaction.posted_date, BankTransaction.id)
+    ).all()
+    if not statements and not rows:
+        return None
+
+    totals = _totals([row for row, *_ in rows])
+    categories: dict[tuple[str, str], int] = defaultdict(int)
+    transactions = []
+    for row, account, cat, card_month in rows:
+        if row.treatment == "expense":
+            categories[(cat.id, cat.name)] -= row.amount_centavos
+        if category_id is not None and row.category_id != category_id:
+            continue
+        if treatment is not None and row.treatment != treatment:
+            continue
+        transactions.append(
+            BankTransactionView(
+                id=row.id,
+                bank_account_id=row.bank_account_id,
+                account_last4=account.last4,
+                posted_date=row.posted_date,
+                raw_posted=row.raw_posted,
+                month=row.month,
+                description=row.memo,
+                merchant_key=row.merchant_key,
+                amount_centavos=row.amount_centavos,
+                trntype=row.trntype,
+                treatment=row.treatment,
+                category_id=cat.id,
+                category=cat.name,
+                card_statement_id=row.card_statement_id,
+                card_statement_month=card_month,
+                review_reason=row.review_reason,
+            )
+        )
+    return BankMonthDetail(
+        month=month,
+        statements=statements,
+        income_centavos=totals.income,
+        expense_centavos=totals.expense,
+        transfer_centavos=totals.transfer,
+        card_payment_centavos=totals.card_payment,
+        net_centavos=totals.net,
+        filters_applied=category_id is not None or treatment is not None,
+        categories=_breakdown(categories),
+        transactions=transactions,
+    )
+
+
+def _ruled_keys(db: Session) -> set[str]:
+    keys = set(db.scalars(select(MerchantCategory.merchant_key)))
+    keys.update(db.scalars(select(MerchantTreatment.merchant_key)))
+    return keys
+
+
+def combined_month(db: Session, month: str) -> CombinedMonth | None:
+    """Card spending (due month) + bank expenses (posting month). None when neither exists."""
+    card = card_month_detail(db, month)
+    bank = bank_month(db, month)
+    if card is None and bank is None:
+        return None
+
+    categories: dict[tuple[str, str], int] = defaultdict(int)
+    labels: dict[str | None, str] = {}
+    for part in (card, bank):
+        if part is None:
+            continue
+        for item in part.categories:
+            labels.setdefault(item.id, item.label)
+            categories[(item.id, labels[item.id])] += item.amount_centavos
+
+    payments = db.execute(
+        select(BankTransaction, Statement)
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .join(Statement, BankTransaction.card_statement_id == Statement.id)
+        .where(
+            BankTransaction.month == month,
+            BankTransaction.treatment == CARD_PAYMENT,
+            BankStatement.status == ACCEPTED,
+        )
+        .order_by(BankTransaction.posted_date, BankTransaction.id)
+    ).all()
+
+    card_keys = db.scalars(
+        select(Transaction.merchant_key)
+        .join(Statement, Transaction.statement_id == Statement.id)
+        .where(Statement.month == month, Statement.status == ACCEPTED)
+    )
+    bank_keys = db.scalars(
+        select(BankTransaction.merchant_key)
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .where(
+            BankTransaction.month == month,
+            BankStatement.status == ACCEPTED,
+            BankTransaction.treatment != CARD_PAYMENT,
+        )
+    )
+    unreviewed = (set(card_keys) | set(bank_keys)) - _ruled_keys(db)
+
+    card_spending = card.spending_centavos if card else None
+    bank_expense = bank.expense_centavos if bank else None
+    bank_income = bank.income_centavos if bank else None
+    spending = (card_spending or 0) + (bank_expense or 0)
+    income = bank_income or 0
+    return CombinedMonth(
+        month=month,
+        card_available=card is not None,
+        bank_available=bank is not None,
+        card_spending_centavos=card_spending,
+        card_amount_due_centavos=card.statement_amount_due_centavos if card else None,
+        bank_expense_centavos=bank_expense,
+        bank_income_centavos=bank_income,
+        spending_centavos=spending,
+        income_centavos=income,
+        net_centavos=income - spending,
+        categories=_breakdown(categories),
+        card_payments=[
+            CardPaymentView(
+                card_statement_id=bill.id,
+                card_month=bill.month,
+                amount_due_centavos=bill.amount_due_centavos,
+                paid_centavos=-row.amount_centavos,
+                paid_on=row.posted_date,
+            )
+            for row, bill in payments
+        ],
+        unreviewed_merchants=len(unreviewed),
+    )
+
+
+# --- Merchant categorization (D12, D16) ---
+
+
+@dataclass
+class _Merchant:
+    key: str
+    sources: set[str] = field(default_factory=set)
+    count: int = 0
+    total: int = 0
+    latest: tuple = ()
+    description: str = ""
+    categories: Counter = field(default_factory=Counter)
+    treatments: Counter = field(default_factory=Counter)
+
+    def add(self, source, amount, category_id, recency, description, treatment=None):
+        self.sources.add(source)
+        self.count += 1
+        self.total += abs(amount)
+        self.categories[category_id] += 1
+        if treatment is not None:
+            self.treatments[treatment] += 1
+        if not self.latest or recency > self.latest:
+            self.latest = recency
+            self.description = description
+
+
+def _most_common(counter: Counter) -> str | None:
+    if not counter:
+        return None
+    # Highest count; ties resolve to the alphabetically first value for stability.
+    return min(counter.items(), key=lambda item: (-item[1], item[0]))[0]
+
+
+def _collect_merchants(db: Session, key: str | None = None) -> dict[str, _Merchant]:
+    """Card rows of accepted bills and accepted bank rows except card payments."""
+    merchants: dict[str, _Merchant] = {}
+
+    card_query = (
+        select(
+            Transaction.merchant_key, Transaction.amount_centavos, Transaction.category_id,
+            Transaction.purchase_date, Statement.due_date, Transaction.id,
+            Transaction.description,
+        )
+        .join(Statement, Transaction.statement_id == Statement.id)
+        .where(Statement.status == ACCEPTED)
+    )
+    bank_query = (
+        select(
+            BankTransaction.merchant_key, BankTransaction.amount_centavos,
+            BankTransaction.category_id, BankTransaction.posted_date, BankTransaction.id,
+            BankTransaction.memo, BankTransaction.treatment,
+        )
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .where(BankStatement.status == ACCEPTED, BankTransaction.treatment != CARD_PAYMENT)
+    )
+    if key is not None:
+        card_query = card_query.where(Transaction.merchant_key == key)
+        bank_query = bank_query.where(BankTransaction.merchant_key == key)
+
+    for mkey, amount, cat_id, purchase_date, due_date, row_id, description in db.execute(
+        card_query
+    ):
+        recency = (purchase_date or due_date, due_date, row_id)
+        merchants.setdefault(mkey, _Merchant(mkey)).add(
+            "card", amount, cat_id, recency, description
+        )
+    for mkey, amount, cat_id, posted, row_id, memo, treatment in db.execute(bank_query):
+        merchants.setdefault(mkey, _Merchant(mkey)).add(
+            "bank", amount, cat_id, (posted, posted, row_id), memo, treatment
+        )
+    return merchants
+
+
+def _resolved(
+    merchant: _Merchant | None,
+    category_rule: MerchantCategory | None,
+    treatment_rule: MerchantTreatment | None,
+) -> tuple[str | None, str | None]:
+    category_id = category_rule.category_id if category_rule else None
+    if category_id is None and merchant is not None:
+        category_id = _most_common(merchant.categories)
+    treatment = treatment_rule.treatment if treatment_rule else None
+    if treatment is None and merchant is not None and "bank" in merchant.sources:
+        treatment = _most_common(merchant.treatments)
+    return category_id, treatment
+
+
+def categorization_queue(db: Session, *, status: str = "pending", limit: int = 50):
+    merchants = _collect_merchants(db)
+    category_rules = {r.merchant_key: r for r in db.scalars(select(MerchantCategory))}
+    treatment_rules = {r.merchant_key: r for r in db.scalars(select(MerchantTreatment))}
+    names = {cat_id: name for cat_id, name in db.execute(select(Category.id, Category.name))}
+
+    summaries = []
+    for key, merchant in merchants.items():
+        category_rule = category_rules.get(key)
+        treatment_rule = treatment_rules.get(key)
+        category_id, treatment = _resolved(merchant, category_rule, treatment_rule)
+        summaries.append(
+            MerchantSummary(
+                merchant_key=key,
+                description=merchant.description,
+                sources=[s for s in ("card", "bank") if s in merchant.sources],
+                transaction_count=merchant.count,
+                total_centavos=merchant.total,
+                category_id=category_id,
+                category=names.get(category_id, ""),
+                treatment=treatment,
+                reviewed=category_rule is not None or treatment_rule is not None,
+            )
+        )
+    summaries.sort(key=lambda item: (-item.total_centavos, item.merchant_key))
+    reviewed_count = sum(1 for item in summaries if item.reviewed)
+    visible = summaries if status == "all" else [s for s in summaries if not s.reviewed]
+    return CategorizationQueue(
+        pending_count=len(summaries) - reviewed_count,
+        reviewed_count=reviewed_count,
+        merchants=visible[:limit],
+    )
+
+
+def classify_merchant(
+    db: Session,
+    merchant_key: str,
+    *,
+    category_id: str | None = None,
+    treatment: str | None = None,
+    now: datetime | None = None,
+) -> MerchantClassificationResult:
+    """Set a merchant's category and/or bank treatment for every past and future row.
+
+    Raises InvalidReferenceError (422) or NotFoundError (404). Amounts never change, so
+    card bill spending totals are unaffected. One database transaction.
+    """
+    if category_id is None and treatment is None:
+        raise InvalidReferenceError("Provide a category or a treatment")
+    if category_id is not None and db.get(Category, category_id) is None:
+        raise NotFoundError("Unknown category")
+
+    card_rows = db.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(Transaction.merchant_key == merchant_key)
+    ) or 0
+    bank_rows = db.scalar(
+        select(func.count())
+        .select_from(BankTransaction)
+        .where(BankTransaction.merchant_key == merchant_key)
+    ) or 0
+    if card_rows == 0 and bank_rows == 0:
+        raise NotFoundError("Unknown merchant")
+    if treatment is not None and bank_rows == 0:
+        raise InvalidReferenceError("Treatment applies only to checking-account merchants")
+
+    timestamp = now or datetime.now(UTC)
+    affected_card = 0
+    affected_bank = 0
+    if category_id is not None:
+        rule = db.get(MerchantCategory, merchant_key)
+        if rule is None:
+            db.add(MerchantCategory(
+                merchant_key=merchant_key, category_id=category_id, updated_at=timestamp
+            ))
+        else:
+            rule.category_id = category_id
+            rule.updated_at = timestamp
+        db.execute(
+            update(Transaction)
+            .where(Transaction.merchant_key == merchant_key)
+            .values(category_id=category_id)
+            .execution_options(synchronize_session="fetch")
+        )
+        db.execute(
+            update(BankTransaction)
+            .where(BankTransaction.merchant_key == merchant_key)
+            .values(category_id=category_id)
+            .execution_options(synchronize_session="fetch")
+        )
+        affected_card = card_rows
+        affected_bank = bank_rows
+    if treatment is not None:
+        rule = db.get(MerchantTreatment, merchant_key)
+        if rule is None:
+            db.add(MerchantTreatment(
+                merchant_key=merchant_key, treatment=treatment, updated_at=timestamp
+            ))
+        else:
+            rule.treatment = treatment
+            rule.updated_at = timestamp
+        result = db.execute(
+            update(BankTransaction)
+            .where(
+                BankTransaction.merchant_key == merchant_key,
+                BankTransaction.treatment != CARD_PAYMENT,
+            )
+            .values(treatment=treatment)
+            .execution_options(synchronize_session="fetch")
+        )
+        if category_id is None:
+            affected_bank = result.rowcount
+    db.flush()
+
+    resolved_category, resolved_treatment = _resolved(
+        _collect_merchants(db, merchant_key).get(merchant_key),
+        db.get(MerchantCategory, merchant_key),
+        db.get(MerchantTreatment, merchant_key),
+    )
+    if resolved_category is None:
+        # Only rows outside accepted statements: fall back to any row's category.
+        resolved_category = db.scalar(
+            select(Transaction.category_id).where(Transaction.merchant_key == merchant_key)
+        ) or db.scalar(
+            select(BankTransaction.category_id).where(BankTransaction.merchant_key == merchant_key)
+        )
+    db.commit()
+    return MerchantClassificationResult(
+        merchant_key=merchant_key,
+        category_id=resolved_category,
+        treatment=resolved_treatment,
+        affected_card_transactions=affected_card,
+        affected_bank_transactions=affected_bank,
+    )
