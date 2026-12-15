@@ -1,6 +1,6 @@
 """Checking-account month, combined month and categorization routes (RPT-02).
 
-FND-03 stubs: the contracts are final; RPT-02 implements the bodies.
+Contracts from FND-03; logic lives in app.finance.bank.
 """
 
 from typing import Annotated, Literal
@@ -18,6 +18,8 @@ from app.api.schemas import (
     Treatment,
 )
 from app.auth.security import get_db, require_csrf, require_session
+from app.finance import bank as service
+from app.finance.service import InvalidReferenceError, NotFoundError
 
 router = APIRouter(prefix="/api", tags=["bank"])
 
@@ -36,7 +38,10 @@ def bank_month(
     db: Session = Depends(get_db),
 ):
     """Rows posted in the month. 404 when no accepted statement covers the month."""
-    raise HTTPException(501, "Bank months are not available yet")
+    result = service.bank_month(db, month, category_id=category_id, treatment=treatment)
+    if result is None:
+        raise HTTPException(404, "No checking-account statement covers this month")
+    return result
 
 
 @router.get(
@@ -46,7 +51,10 @@ def bank_month(
 )
 def overview(month: MonthPath, db: Session = Depends(get_db)):
     """Card + bank month. 404 when neither a card bill nor a bank statement covers it."""
-    raise HTTPException(501, "Combined months are not available yet")
+    result = service.combined_month(db, month)
+    if result is None:
+        raise HTTPException(404, "No card bill or checking-account statement covers this month")
+    return result
 
 
 @router.get(
@@ -60,7 +68,7 @@ def categorization_queue(
     db: Session = Depends(get_db),
 ):
     """Merchants by total impact; pending = no owner category or treatment rule yet."""
-    raise HTTPException(501, "Categorization is not available yet")
+    return service.categorization_queue(db, status=status, limit=limit)
 
 
 @router.post(
@@ -70,7 +78,15 @@ def categorization_queue(
 )
 def classify_merchant(payload: MerchantClassificationRequest, db: Session = Depends(get_db)):
     """Set the merchant's category and/or bank treatment, merchant-wide (D12, D16)."""
-    raise HTTPException(501, "Categorization is not available yet")
+    try:
+        return service.classify_merchant(
+            db, payload.merchant_key, category_id=payload.category_id,
+            treatment=payload.treatment,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except InvalidReferenceError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 __all__ = ["router", "OwnerTreatment"]
