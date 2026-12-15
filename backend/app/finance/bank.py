@@ -23,6 +23,8 @@ from app.api.schemas import (
     CombinedMonth,
     MerchantClassificationResult,
     MerchantSummary,
+    MerchantTransactions,
+    MerchantTransactionView,
 )
 from app.finance.service import InvalidReferenceError, NotFoundError
 from app.reporting.service import detail as card_month_detail
@@ -30,6 +32,7 @@ from app.storage.models import (
     BankAccount,
     BankStatement,
     BankTransaction,
+    Card,
     Category,
     MerchantCategory,
     MerchantTreatment,
@@ -480,4 +483,51 @@ def classify_merchant(
         treatment=resolved_treatment,
         affected_card_transactions=affected_card,
         affected_bank_transactions=affected_bank,
+    )
+
+
+def merchant_transactions(db: Session, merchant_key: str, limit: int = 100) -> MerchantTransactions:
+    """Every card and bank row a merchant-wide classification of the key would reach.
+
+    Includes rows of bills or statements still under review (classification reaches them
+    too) and flags them. Newest first: by known date, else by the report month.
+    """
+    names = {row.id: row.name for row in db.scalars(select(Category))}
+    rows: list[MerchantTransactionView] = []
+    for tx, month, status, last4 in db.execute(
+        select(Transaction, Statement.month, Statement.status, Card.last4)
+        .join(Statement, Transaction.statement_id == Statement.id)
+        .outerjoin(Card, Transaction.card_id == Card.id)
+        .where(Transaction.merchant_key == merchant_key)
+    ).all():
+        rows.append(MerchantTransactionView(
+            id=tx.id, source="card", occurred_on=tx.purchase_date, raw_date=tx.raw_date,
+            report_month=month, description=tx.description,
+            amount_centavos=tx.amount_centavos, category_id=tx.category_id,
+            category=names.get(tx.category_id, tx.category_id), treatment=None, last4=last4,
+            installment_current=tx.installment_current,
+            installment_total=tx.installment_total, in_reports=status == ACCEPTED,
+        ))
+    for tx, status, last4 in db.execute(
+        select(BankTransaction, BankStatement.status, BankAccount.last4)
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .join(BankAccount, BankTransaction.bank_account_id == BankAccount.id)
+        .where(BankTransaction.merchant_key == merchant_key)
+    ).all():
+        rows.append(MerchantTransactionView(
+            id=tx.id, source="bank", occurred_on=tx.posted_date, raw_date=tx.raw_posted,
+            report_month=tx.month, description=tx.memo, amount_centavos=tx.amount_centavos,
+            category_id=tx.category_id, category=names.get(tx.category_id, tx.category_id),
+            treatment=tx.treatment, last4=last4, installment_current=None,
+            installment_total=None, in_reports=status == ACCEPTED,
+        ))
+    if not rows:
+        raise NotFoundError("No transactions for this merchant")
+    # Undated card rows (installments without a year) sort at the start of their bill month.
+    rows.sort(
+        key=lambda r: (r.occurred_on or date.fromisoformat(f"{r.report_month}-01"), r.id),
+        reverse=True,
+    )
+    return MerchantTransactions(
+        merchant_key=merchant_key, total_count=len(rows), transactions=rows[:limit]
     )

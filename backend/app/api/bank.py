@@ -14,6 +14,8 @@ from app.api.schemas import (
     CombinedMonth,
     MerchantClassificationRequest,
     MerchantClassificationResult,
+    MerchantTransactions,
+    MerchantTransactionsRequest,
     OwnerTreatment,
     Treatment,
 )
@@ -87,6 +89,22 @@ def classify_merchant(payload: MerchantClassificationRequest, db: Session = Depe
         raise HTTPException(404, str(exc)) from exc
     except InvalidReferenceError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post(
+    "/merchant-transactions",
+    response_model=MerchantTransactions,
+    dependencies=[Depends(require_csrf)],
+)
+def merchant_transactions(payload: MerchantTransactionsRequest, db: Session = Depends(get_db)):
+    """Preview the rows a classification of the merchant would change (read-only).
+
+    POST only so the merchant key stays in the body and out of URLs and access logs.
+    """
+    try:
+        return service.merchant_transactions(db, payload.merchant_key, payload.limit)
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 __all__ = ["router", "OwnerTreatment"]

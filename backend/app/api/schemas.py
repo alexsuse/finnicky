@@ -226,3 +226,35 @@ class MerchantClassificationResult(BaseModel):
     treatment: OwnerTreatment | None
     affected_card_transactions: int
     affected_bank_transactions: int
+
+
+class MerchantTransactionsRequest(BaseModel):
+    """Merchant key travels in the body, never the URL, so access logs never hold it."""
+
+    merchant_key: str = Field(min_length=1)
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class MerchantTransactionView(BaseModel):
+    """One row a merchant-wide classification would reach."""
+
+    id: str
+    source: Literal["card", "bank"]
+    occurred_on: date | None  # Purchase date (card) or posting date (bank); None if unknown.
+    raw_date: str  # As printed; card installments may have no year.
+    report_month: str  # Card: bill due month. Bank: posting month.
+    description: str
+    amount_centavos: int  # Card: as on the bill (refunds negative). Bank: signed.
+    category_id: str
+    category: str
+    treatment: Treatment | None  # Bank rows only.
+    last4: str | None  # Card or account final digits.
+    installment_current: int | None
+    installment_total: int | None
+    in_reports: bool  # False while its bill or statement still needs review.
+
+
+class MerchantTransactions(BaseModel):
+    merchant_key: str
+    total_count: int
+    transactions: list[MerchantTransactionView]  # Newest first, at most `limit`.

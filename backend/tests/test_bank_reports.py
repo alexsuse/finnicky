@@ -459,3 +459,40 @@ def test_auth_required(engine):
     assert client.post("/api/merchant-classifications", json=body).status_code == 403
     with Session(engine) as db:
         assert db.get(BankTransaction, "bt-4").treatment == "transfer"
+
+
+# --- Merchant transaction preview ---
+
+
+def test_merchant_transactions_preview_lists_card_and_bank_rows(client, engine):
+    with Session(engine) as db, db.begin():
+        add_bank_row(db, 20, date(2026, 12, 11), -5000, "  LOJA  Exemplo")
+    resp = client.post("/api/merchant-transactions", json={"merchant_key": "loja exemplo"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["merchant_key"] == "loja exemplo" and body["total_count"] == 3
+    # Newest first; undated installments sort at the start of their bill month.
+    assert [(t["id"], t["source"]) for t in body["transactions"]] == [
+        ("bt-20", "bank"), ("d4", "card"), ("d3", "card")]
+    bank, card, _ = body["transactions"]
+    assert bank["occurred_on"] == "2026-12-11" and bank["report_month"] == "2026-12"
+    assert bank["amount_centavos"] == -5000 and bank["treatment"] == "expense"
+    assert bank["last4"] == "9990" and bank["in_reports"] is True
+    assert card["occurred_on"] is None and card["raw_date"] == "01/10"
+    assert card["report_month"] == "2026-12" and card["amount_centavos"] == 3000
+    assert (card["installment_current"], card["installment_total"]) == (2, 3)
+    assert card["treatment"] is None and card["category_id"] == "shopping"
+    assert card["last4"] == "1001" and card["in_reports"] is True
+
+    limited = client.post("/api/merchant-transactions",
+                          json={"merchant_key": "loja exemplo", "limit": 1}).json()
+    assert limited["total_count"] == 3 and len(limited["transactions"]) == 1
+
+
+def test_merchant_transactions_preview_errors(client):
+    assert client.post("/api/merchant-transactions",
+                       json={"merchant_key": "sem lancamentos"}).status_code == 404
+    assert client.post("/api/merchant-transactions", json={"merchant_key": ""}).status_code == 422
+    del client.headers["X-CSRF-Token"]
+    assert client.post("/api/merchant-transactions",
+                       json={"merchant_key": "loja exemplo"}).status_code == 403

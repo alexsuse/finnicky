@@ -4,6 +4,7 @@ import { ApiError, get, post } from '../../api/client';
 import type { components } from '../../api/schema';
 import { money } from '../../components/format';
 import { type OwnerTreatment, ownerTreatments, treatmentLabels } from '../bank/labels';
+import { MerchantPreview } from './MerchantPreview';
 
 type CategorizationQueue = components['schemas']['CategorizationQueue'];
 type CategoriesResponse = components['schemas']['CategoriesResponse'];
@@ -158,6 +159,7 @@ function MerchantForm({ merchant, categories, onSaved, onSkip }: {
           <dd>{merchant.reviewed ? 'Já categorizado' : 'Pendente'}</dd>
         </div>
       </dl>
+      <MerchantPreview merchantKey={merchant.merchant_key} />
       <form className="merchant-form" onSubmit={(event) => {
         event.preventDefault();
         if (!save.isPending && (category || (hasBank && treatment))) save.mutate();
@@ -236,6 +238,7 @@ export function CategorizationView() {
     pass(merchant.merchant_key);
     await Promise.all([
       client.invalidateQueries({ queryKey: ['categorization'] }),
+      client.invalidateQueries({ queryKey: ['merchant-transactions'] }),
       client.invalidateQueries({ queryKey: ['month'] }),
       client.invalidateQueries({ queryKey: ['history'] }),
       client.invalidateQueries({ queryKey: ['overview'] }),

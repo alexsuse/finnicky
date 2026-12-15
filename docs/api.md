@@ -68,6 +68,12 @@ unconfirmed printed names by the corresponding card ID.
   in the body (never the URL). CSRF-protected. Sets the merchant's category and/or bank
   treatment for every past and future row; returns affected card and bank row counts.
   Card-payment rows keep their treatment; `card_payment` cannot be set by the owner.
+- POST /api/merchant-transactions: `{merchant_key, limit?}` in the body (read-only; POST
+  keeps the key out of URLs and logs; CSRF-protected). Every card and bank row the
+  merchant's classification would reach, newest first, with date (or raw date and bill
+  month), source and final digits, amount, current category and treatment, installment,
+  and whether its bill or statement is still under review. `total_count` counts all rows.
+  404 when the key has no rows.
 - PATCH /api/transactions/{id}/category: category ID. Sets the category for the
   transaction's merchant: every past and future transaction with the same `merchant_key`
   takes it (CAT-02). Returns `{transaction, merchant_key, category_id,

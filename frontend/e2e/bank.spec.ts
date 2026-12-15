@@ -64,6 +64,13 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await page.getByRole('region', { name: 'Fila de estabelecimentos', exact: true })
     .getByRole('button', { name: 'SINTETICO APLICACAO CDB' }).click();
   await expect(page.getByRole('heading', { name: 'SINTETICO APLICACAO CDB' })).toBeVisible();
+  // The rows the choice will change are previewed with their dates.
+  const preview = page.getByRole('table', { name: 'Lançamentos deste estabelecimento' });
+  await expect(page.getByText('O lançamento afetado')).toBeVisible();
+  await expect(preview.getByRole('row')).toHaveCount(2);
+  await expect(preview).toContainText('10/11/2026');
+  await expect(preview).toContainText('Conta ••9990');
+  await expect(preview).toContainText('-R$ 1.000,00');
   await page.getByRole('radio', { name: 'Transferência' }).check();
   // A new category can be created inline and is selected right away.
   await page.getByRole('button', { name: '+ Nova categoria' }).click();

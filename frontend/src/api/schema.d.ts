@@ -310,6 +310,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merchant-transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merchant Transactions
+         * @description Preview the rows a classification of the merchant would change (read-only).
+         *
+         *     POST only so the merchant key stays in the body and out of URLs and access logs.
+         */
+        post: operations["merchant_transactions_api_merchant_transactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -744,6 +766,65 @@ export interface components {
             treatment: ("expense" | "income" | "transfer") | null;
             /** Reviewed */
             reviewed: boolean;
+        };
+        /**
+         * MerchantTransactionView
+         * @description One row a merchant-wide classification would reach.
+         */
+        MerchantTransactionView: {
+            /** Id */
+            id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "card" | "bank";
+            /** Occurred On */
+            occurred_on: string | null;
+            /** Raw Date */
+            raw_date: string;
+            /** Report Month */
+            report_month: string;
+            /** Description */
+            description: string;
+            /** Amount Centavos */
+            amount_centavos: number;
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer" | "card_payment") | null;
+            /** Last4 */
+            last4: string | null;
+            /** Installment Current */
+            installment_current: number | null;
+            /** Installment Total */
+            installment_total: number | null;
+            /** In Reports */
+            in_reports: boolean;
+        };
+        /** MerchantTransactions */
+        MerchantTransactions: {
+            /** Merchant Key */
+            merchant_key: string;
+            /** Total Count */
+            total_count: number;
+            /** Transactions */
+            transactions: components["schemas"]["MerchantTransactionView"][];
+        };
+        /**
+         * MerchantTransactionsRequest
+         * @description Merchant key travels in the body, never the URL, so access logs never hold it.
+         */
+        MerchantTransactionsRequest: {
+            /** Merchant Key */
+            merchant_key: string;
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
         };
         /** MonthPoint */
         MonthPoint: {
@@ -1783,6 +1864,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MerchantClassificationResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    merchant_transactions_api_merchant_transactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MerchantTransactionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantTransactions"];
                 };
             };
             /** @description Bad Request */

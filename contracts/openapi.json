@@ -1197,6 +1197,68 @@
         }
       }
     },
+    "/api/merchant-transactions": {
+      "post": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Merchant Transactions",
+        "description": "Preview the rows a classification of the merchant would change (read-only).\n\nPOST only so the merchant key stays in the body and out of URLs and access logs.",
+        "operationId": "merchant_transactions_api_merchant_transactions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantTransactionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantTransactions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -2527,6 +2589,179 @@
           "reviewed"
         ],
         "title": "MerchantSummary"
+      },
+      "MerchantTransactionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "card",
+              "bank"
+            ],
+            "title": "Source"
+          },
+          "occurred_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred On"
+          },
+          "raw_date": {
+            "type": "string",
+            "title": "Raw Date"
+          },
+          "report_month": {
+            "type": "string",
+            "title": "Report Month"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "amount_centavos": {
+            "type": "integer",
+            "title": "Amount Centavos"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer",
+                  "card_payment"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "installment_current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment Current"
+          },
+          "installment_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment Total"
+          },
+          "in_reports": {
+            "type": "boolean",
+            "title": "In Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "occurred_on",
+          "raw_date",
+          "report_month",
+          "description",
+          "amount_centavos",
+          "category_id",
+          "category",
+          "treatment",
+          "last4",
+          "installment_current",
+          "installment_total",
+          "in_reports"
+        ],
+        "title": "MerchantTransactionView",
+        "description": "One row a merchant-wide classification would reach."
+      },
+      "MerchantTransactions": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/MerchantTransactionView"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key",
+          "total_count",
+          "transactions"
+        ],
+        "title": "MerchantTransactions"
+      },
+      "MerchantTransactionsRequest": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Merchant Key"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key"
+        ],
+        "title": "MerchantTransactionsRequest",
+        "description": "Merchant key travels in the body, never the URL, so access logs never hold it."
       },
       "MonthPoint": {
         "properties": {
