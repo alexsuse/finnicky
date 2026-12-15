@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.cli import set_owner_password
 from app.finance.merchants import merchant_key
+from app.finance.treatments import default_bank_treatment
 from app.main import create_app
 from app.seed_demo import seed
 from app.storage.database import make_engine
@@ -68,7 +69,7 @@ def add_bank_row(db: Session, n: int, posted: date, amount: int, memo: str, *,
         raw_posted=posted.strftime("%Y%m%d120000[-03:EST]"), posted_date=posted,
         month=posted.strftime("%Y-%m"), amount_centavos=amount, memo=memo,
         merchant_key=merchant_key(memo), category_id="unassigned",
-        treatment=treatment or ("income" if amount > 0 else "expense"),
+        treatment=treatment or default_bank_treatment(merchant_key(memo), amount),
         card_statement_id=card_statement_id,
     ))
 
@@ -155,7 +156,7 @@ def test_november_bank_month_default_treatment(client):
     assert [t["id"] for t in body["transactions"]] == [
         "bt-1", "bt-2", "bt-3", "bt-4", "bt-5", "bt-6"]
     assert body["categories"] == [
-        {"id": "unassigned", "label": "Sem categoria", "amount_centavos": 173200}]
+        {"id": "unassigned", "label": "Sem categoria", "amount_centavos": 73200}]
     [statement] = body["statements"]
     assert statement["account_last4"] == "9990"
     assert statement["ledger_balance_centavos"] == 609160
@@ -186,7 +187,7 @@ def test_filters_narrow_transactions_not_totals(client):
     full = client.get("/api/bank/months/2026-11").json()
     income = client.get("/api/bank/months/2026-11", params={"treatment": "income"}).json()
     assert income["filters_applied"] is True
-    assert [t["id"] for t in income["transactions"]] == ["bt-1", "bt-6"]
+    assert [t["id"] for t in income["transactions"]] == ["bt-1"]
     assert _totals(income) == _totals(full)
     assert income["categories"] == full["categories"]
 
@@ -196,7 +197,7 @@ def test_filters_narrow_transactions_not_totals(client):
 
     both = client.get("/api/bank/months/2026-11",
                       params={"category_id": "unassigned", "treatment": "expense"}).json()
-    assert len(both["transactions"]) == 4
+    assert len(both["transactions"]) == 3
 
 
 def test_uncovered_and_invalid_months(client):
@@ -263,8 +264,8 @@ def test_combined_month_with_one_part_missing(client):
     nov = client.get("/api/overview/2026-11").json()  # Nov card bill needs review.
     assert nov["card_available"] is False and nov["card_spending_centavos"] is None
     assert nov["card_amount_due_centavos"] is None
-    assert nov["spending_centavos"] == 173200
-    assert nov["income_centavos"] == 502550 and nov["net_centavos"] == 329350
+    assert nov["spending_centavos"] == 73200
+    assert nov["income_centavos"] == 500000 and nov["net_centavos"] == 426800
     assert nov["card_payments"] == []
 
     oct_ = client.get("/api/overview/2026-10").json()  # No bank statement covers October.
@@ -350,25 +351,30 @@ def test_queue_pending_excludes_reviewed(client):
 
 
 def test_classify_bank_merchant_as_transfer(client, engine):
-    resp = _classify(client, merchant_key="sintetico aplicacao cdb", treatment="transfer")
+    resp = _classify(client, merchant_key="sintetico pix mercado exemplo", treatment="transfer")
     assert resp.status_code == 200
     assert resp.json() == {
-        "merchant_key": "sintetico aplicacao cdb", "category_id": "unassigned",
+        "merchant_key": "sintetico pix mercado exemplo", "category_id": "unassigned",
         "treatment": "transfer", "affected_card_transactions": 0,
-        "affected_bank_transactions": 1,
+        "affected_bank_transactions": 2,
     }
     nov = client.get("/api/bank/months/2026-11").json()
-    assert nov["expense_centavos"] == 173200 - 100000
-    assert nov["transfer_centavos"] == 100000
-    assert nov["income_centavos"] == 502550
-    assert nov["net_centavos"] == 502550 - 73200
+    assert nov["expense_centavos"] == 73200 - 30000
+    assert nov["transfer_centavos"] == 102550 + 30000
+    assert nov["income_centavos"] == 500000
+    assert nov["net_centavos"] == 500000 - 43200
 
     # A credit merchant moves out of income.
-    _classify(client, merchant_key="sintetico resgate cdb", treatment="transfer")
+    _classify(client, merchant_key="sintetico estorno farmacia exemplo", treatment="transfer")
     dec = client.get("/api/bank/months/2026-12").json()
-    assert dec["income_centavos"] == 32000 - 30000
-    assert dec["transfer_centavos"] == 30000
+    assert dec["income_centavos"] == 0
+    assert dec["transfer_centavos"] == 30000 + 2000
     assert dec["card_payment_centavos"] == 43200
+
+    # The owner can override the investment default (D17).
+    _classify(client, merchant_key="sintetico resgate cdb", treatment="income")
+    dec = client.get("/api/bank/months/2026-12").json()
+    assert dec["income_centavos"] == 30000 and dec["transfer_centavos"] == 2000
 
     # Card-payment rows are never retreated, even when their merchant gets a rule.
     resp = _classify(client, merchant_key="sintetico deb automatico", treatment="expense")
@@ -377,7 +383,7 @@ def test_classify_bank_merchant_as_transfer(client, engine):
     with Session(engine) as db:
         payment = db.get(BankTransaction, "bt-7")
         assert payment.treatment == "card_payment" and payment.card_statement_id == "dec"
-        assert db.get(MerchantTreatment, "sintetico aplicacao cdb").treatment == "transfer"
+        assert db.get(MerchantTreatment, "sintetico pix mercado exemplo").treatment == "transfer"
     dec = client.get("/api/bank/months/2026-12").json()
     assert dec["card_payment_centavos"] == 43200 and dec["expense_centavos"] == 8990
 
@@ -452,4 +458,4 @@ def test_auth_required(engine):
     client.post("/api/auth/login", json={"password": PASSWORD})
     assert client.post("/api/merchant-classifications", json=body).status_code == 403
     with Session(engine) as db:
-        assert db.get(BankTransaction, "bt-4").treatment == "expense"
+        assert db.get(BankTransaction, "bt-4").treatment == "transfer"

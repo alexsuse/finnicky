@@ -143,6 +143,9 @@ flow that works through the merchant queue with progress. Import view accepts OF
   ambiguous rows; every month's bank net and categories add up, combined spending =
   card + bank expense, paid amounts equal amounts due. Queue: 463 pending merchants
   (179 bank-only, 284 card-only); a merchant-wide transfer changed all its bank rows.
+- D17 (investment movements default to transfer): synthetic expectations recalculated
+  by hand; backend 112 passed, Playwright 2 passed. Private OFX: the 38 investment rows
+  (applications, redemptions, yields) are transfers, 3 bill payments still linked.
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.

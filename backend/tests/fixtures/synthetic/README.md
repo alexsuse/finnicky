@@ -31,11 +31,13 @@ Main file, period 2026-11-01..2026-12-31, 10 rows:
   (432.00, due 2026-12-05) within five days, so it is that bill's payment; pharmacy
   -89.90; pharmacy credit +20.00; CDB redemption +300.00.
 
-Default treatments by sign (no owner rules): November income 5025.50, expense 1732.00,
-net 3293.50. December with the card bill imported: income 320.00, expense 89.90, card
-payment 432.00 (not spending), net 230.10; without the bill the 432.00 debit is an
-expense (521.90). Combined December with the bill: card spending 412.00 + bank expense
-89.90 = 501.90 spending, income 320.00, net -181.90.
+Default treatments (no owner rules, D17): investment movements (APLICACAO, RESGATE,
+REND) are transfers; other debits are expenses and credits income. November: income
+5000.00, expense 732.00 (150 + 150 + 432), transfers 1025.50 (1000 + 25.50), net
+4268.00. December with the card bill imported: income 20.00, expense 89.90, transfers
+300.00, card payment 432.00 (not spending), net -69.90; without the bill the 432.00
+debit is an expense (521.90, net -501.90). Combined December with the bill: card
+spending 412.00 + bank expense 89.90 = 501.90 spending, income 20.00, net -481.90.
 
 The overlap file, period 2026-12-01..2027-01-10, repeats the four December rows with the
 same FITIDs (4 duplicates) and adds one new row: -60.00 on 2027-01-05.

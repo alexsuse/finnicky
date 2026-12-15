@@ -30,12 +30,12 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await statement.getByRole('button', { name: 'Ver extrato 2026-12' }).click();
   await expect(page.getByRole('heading', { name: 'Extrato da conta' })).toBeVisible();
   await expect(page.getByLabel('Mês do lançamento')).toHaveValue('2026-12');
-  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 320,00');
+  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 20,00');
   await expect(page.getByRole('region', { name: 'Saídas', exact: true })).toContainText('R$ 89,90');
   await expect(page.getByRole('region', { name: 'Pagamentos de fatura', exact: true }))
     .toContainText('R$ 432,00');
-  await expect(page.getByRole('region', { name: 'Transferências', exact: true })).toContainText('R$ 0,00');
-  await expect(page.getByRole('region', { name: 'Saldo do mês', exact: true })).toContainText('R$ 230,10');
+  await expect(page.getByRole('region', { name: 'Transferências', exact: true })).toContainText('R$ 300,00');
+  await expect(page.getByRole('region', { name: 'Saldo do mês', exact: true })).toContainText('-R$ 69,90');
   const rows = page.getByRole('region', { name: 'Lançamentos da conta', exact: true }).getByRole('row');
   const payment = rows.filter({ hasText: 'SINTETICO DEB AUTOMATICO' });
   await expect(payment).toContainText('Pagamento de fatura');
@@ -54,8 +54,8 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await page.getByRole('button', { name: 'Mês anterior' }).click();
   await expect(monthInput).toHaveValue('2026-12');
   await expect(page.getByRole('region', { name: 'Gasto total', exact: true })).toContainText('R$ 501,90');
-  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 320,00');
-  await expect(page.getByRole('region', { name: 'Saldo', exact: true })).toContainText('-R$ 181,90');
+  await expect(page.getByRole('region', { name: 'Entradas', exact: true })).toContainText('R$ 20,00');
+  await expect(page.getByRole('region', { name: 'Saldo', exact: true })).toContainText('-R$ 481,90');
   await expect(page.getByRole('region', { name: 'Faturas pagas neste mês', exact: true }))
     .toContainText('dezembro de 2026');
 

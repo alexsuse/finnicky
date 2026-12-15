@@ -20,6 +20,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.finance.merchants import merchant_key
+from app.finance.treatments import default_bank_treatment
 from app.imports.archive import store_immutable_document
 from app.imports.ofx.matching import match_card_payments_safely
 from app.imports.ofx.parser import OfxParseError, OfxStatement, parse_ofx_bytes
@@ -128,7 +129,7 @@ def _treatment(session: Session, key: str, amount_centavos: int) -> str:
     rule = session.get(MerchantTreatment, key)
     if rule is not None:
         return rule.treatment
-    return "expense" if amount_centavos < 0 else "income"
+    return default_bank_treatment(key, amount_centavos)
 
 
 def _persist(

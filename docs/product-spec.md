@@ -50,7 +50,8 @@ Acceptance: history totals match unfiltered detail and never hide gaps as zeroes
   pays a card bill (unique exact amount due within five days of the due date) is a card
   payment. Card payments and transfers are neither spending nor income, because card
   purchases already count through the bill.
-- Default treatment by sign: debits are expenses, credits income. The owner reclassifies
+- Default treatment: investment movements (applications, redemptions, yields) are
+  transfers (D17); other debits are expenses and credits income. The owner reclassifies
   a merchant (category and treatment) once and it applies to every row of that merchant.
 - Combined month: spending = card spending (due month) + bank expenses (posting month);
   income = bank income; net = income - spending. It shows which bills were paid that

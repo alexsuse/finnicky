@@ -115,6 +115,8 @@ def month_totals(engine, month: str) -> dict[str, int]:
             amount = row.amount_centavos
             if row.treatment == "income":
                 totals["income_centavos"] += amount
+            elif row.treatment == "transfer":
+                totals["transfer_centavos"] += abs(amount)
             else:
                 totals[f"{row.treatment}_centavos"] += -amount
     totals["net_centavos"] = totals["income_centavos"] - totals["expense_centavos"]
