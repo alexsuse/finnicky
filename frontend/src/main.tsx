@@ -20,6 +20,13 @@ const queryClient = new QueryClient({
 
 // Route-level views are code-split so heavy dependencies (e.g. the history
 // charts) are only downloaded when the view is opened.
+const BankView = lazy(() =>
+  import('./features/bank/BankView').then((m) => ({ default: m.BankView })),
+);
+const CategorizationView = lazy(() =>
+  import('./features/categorization/CategorizationView')
+    .then((m) => ({ default: m.CategorizationView })),
+);
 const HistoryView = lazy(() =>
   import('./features/history/HistoryView').then((m) => ({ default: m.HistoryView })),
 );
@@ -29,6 +36,9 @@ const ImportView = lazy(() =>
 const MonthlyView = lazy(() =>
   import('./features/monthly/MonthlyView').then((m) => ({ default: m.MonthlyView })),
 );
+const OverviewView = lazy(() =>
+  import('./features/overview/OverviewView').then((m) => ({ default: m.OverviewView })),
+);
 
 /** Move a YYYY-MM month key by whole months, across year boundaries. */
 function shiftMonth(month: string, delta: number): string {
@@ -37,58 +47,77 @@ function shiftMonth(month: string, delta: number): string {
   return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
+type View = 'overview' | 'monthly' | 'cards' | 'bank' | 'categorize' | 'history' | 'imports';
+
+const views: { id: View; label: string; title: string; monthLabel?: string }[] = [
+  { id: 'overview', label: 'Visão geral', title: 'Seu mês, cartões e conta',
+    monthLabel: 'Mês de referência' },
+  { id: 'monthly', label: 'Mês em detalhe', title: 'Seu mês em detalhe',
+    monthLabel: 'Mês de vencimento' },
+  { id: 'cards', label: 'Cartões', title: 'Detalhe por cartão', monthLabel: 'Mês de vencimento' },
+  { id: 'bank', label: 'Extrato', title: 'Extrato da conta', monthLabel: 'Mês do lançamento' },
+  { id: 'categorize', label: 'Categorizar', title: 'Categorizar estabelecimentos' },
+  { id: 'history', label: 'Histórico mensal', title: 'Uma visão ao longo do tempo' },
+  { id: 'imports', label: 'Importar faturas e extratos', title: 'Importar faturas e extratos' },
+];
+
 function AuthenticatedApp() {
-  const [view, setView] = useState<'monthly' | 'cards' | 'history' | 'imports'>('monthly');
+  const [view, setView] = useState<View>('overview');
   const [month, setMonth] = useState('2026-12');
   const [card, setCard] = useState('');
+  const current = views.find((item) => item.id === view)!;
   function changeMonth(value: string) {
     setMonth(value);
     setCard('');
   }
-  function openMonth(value: string) {
-    setMonth(value);
-    setView('monthly');
+  function openMonthIn(target: View) {
+    return (value: string) => {
+      changeMonth(value);
+      setView(target);
+    };
   }
+  const openMonth = openMonthIn('monthly');
+  const openBankMonth = openMonthIn('bank');
   function openCard(id: string) {
     setCard(id);
     setView('cards');
   }
 
-  const monthlyView = view === 'monthly' || view === 'cards';
+  function renderView() {
+    if (view === 'imports') {
+      return <ImportView openMonth={(value, kind) =>
+        (kind === 'bank_statement' ? openBankMonth : openMonth)(value)} />;
+    }
+    if (view === 'history') return <HistoryView openMonth={openMonth} />;
+    if (view === 'categorize') return <CategorizationView />;
+    if (!month) return <p role="status">Selecione um mês.</p>;
+    if (view === 'overview') {
+      return <OverviewView key={month} month={month} openCardMonth={openMonth}
+        openBankMonth={openBankMonth} openCategorization={() => setView('categorize')} />;
+    }
+    if (view === 'bank') {
+      return <BankView key={month} month={month} openCardMonth={openMonth} />;
+    }
+    return (
+      <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
+        cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
+    );
+  }
 
   return (
     <>
       <nav aria-label="Visualização">
-        <button
-          type="button"
-          aria-pressed={view === 'monthly'}
-          onClick={() => setView('monthly')}
-        >
-          Mês em detalhe
-        </button>
-        <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>
-          Cartões
-        </button>
-        <button
-          type="button"
-          aria-pressed={view === 'history'}
-          onClick={() => setView('history')}
-        >
-          Histórico mensal
-        </button>
-        <button type="button" aria-pressed={view === 'imports'} onClick={() => setView('imports')}>
-          Importar faturas
-        </button>
+        {views.map((item) => (
+          <button key={item.id} type="button" aria-pressed={view === item.id}
+            onClick={() => setView(item.id)}>
+            {item.label}
+          </button>
+        ))}
       </nav>
 
       <div className="title">
-        <h1>
-          {view === 'monthly' && 'Seu mês em detalhe'}
-          {view === 'cards' && 'Detalhe por cartão'}
-          {view === 'history' && 'Uma visão ao longo do tempo'}
-          {view === 'imports' && 'Importar faturas'}
-        </h1>
-        {monthlyView && (
+        <h1>{current.title}</h1>
+        {current.monthLabel && (
           <div className="month-nav" role="group" aria-label="Navegação entre meses">
             <button
               type="button"
@@ -99,7 +128,7 @@ function AuthenticatedApp() {
               ‹
             </button>
             <label>
-              Mês de vencimento
+              {current.monthLabel}
               <input
                 type="month"
                 value={month}
@@ -119,16 +148,7 @@ function AuthenticatedApp() {
       </div>
 
       <Suspense fallback={<p role="status">Carregando visualização…</p>}>
-        {view === 'imports' ? <ImportView openMonth={openMonth} /> : monthlyView ? (
-          month ? (
-            <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
-              cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
-          ) : (
-            <p role="status">Selecione um mês.</p>
-          )
-        ) : (
-          <HistoryView openMonth={openMonth} />
-        )}
+        {renderView()}
       </Suspense>
     </>
   );
@@ -154,7 +174,9 @@ function App() {
       {status === 'unauthenticated' && <LoginForm />}
       {status === 'authenticated' && <AuthenticatedApp />}
 
-      <footer>Valores em reais. O mês corresponde ao vencimento da fatura.</footer>
+      <footer>
+        Valores em reais. Faturas contam no mês de vencimento; extratos, no mês do lançamento.
+      </footer>
     </main>
   );
 }

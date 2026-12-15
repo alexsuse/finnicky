@@ -50,12 +50,41 @@ th:last-child, td:last-child { text-align: right; white-space: nowrap; font-vari
 .auth-actions { display: flex; justify-content: flex-start; }
 .primary-button { background: #163f38; color: white; border-color: #163f38; }
 .primary-button:disabled, button:disabled { opacity: 0.6; cursor: not-allowed; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.tiles section { margin-bottom: 0; }
+.tiles strong { display: block; font-size: 26px; font-weight: 600; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.debit { color: #9c2b23; }
+.balance { text-align: right; }
+.text-button.inline { padding: 0; font-size: 12px; text-decoration: underline; }
+.call-to-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.month-links { display: inline-flex; gap: 8px; flex-wrap: wrap; margin-left: 8px; }
+.import-files > li { margin-bottom: 12px; }
+.announcement { min-height: 1.4em; margin: 0 0 12px; }
+.progress-label progress { width: 100%; height: 12px; accent-color: #163f38; }
+.merchant-card h2 { font-size: 20px; overflow-wrap: anywhere; }
+.merchant-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.merchant-facts dt { font-size: 12px; color: #60726b; }
+.merchant-facts dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.merchant-form { display: flex; flex-direction: column; gap: 16px; max-width: 480px; }
+.treatment-choice { border: 1px solid #dce3dc; border-radius: 8px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.treatment-choice legend { font-size: 13px; padding: 0 4px; }
+.treatment-choice small { flex-basis: 100%; margin: 0; }
+label.radio { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
+label.radio input { padding: 0; margin: 0; width: 18px; height: 18px; accent-color: #163f38; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.merchant-queue { list-style: none; margin: 0; padding: 0; }
+.merchant-queue .text-button { text-align: left; overflow-wrap: anywhere; }
+.merchant-queue .text-button[aria-current=true] { font-weight: 700; text-decoration: underline; }
+.merchant-queue li > span { text-align: right; white-space: nowrap; }
 footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 @media (max-width: 680px) {
   main { padding: 18px; }
   header { flex-wrap: wrap; gap: 12px; }
   nav { flex-wrap: wrap; }
   .summary, .breakdowns { grid-template-columns: 1fr; gap: 0; }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .tiles section { padding: 14px; }
+  .tiles strong { font-size: 20px; }
   .title { align-items: flex-start; flex-direction: column; gap: 12px; }
   section { padding: 18px; }
   table { min-width: 560px; }
