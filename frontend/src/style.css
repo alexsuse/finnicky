@@ -89,3 +89,10 @@ footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
   section { padding: 18px; }
   table { min-width: 560px; }
 }
+
+.new-category { display: flex; flex-direction: column; gap: 6px; }
+.new-category-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.new-category-row input { flex: 1 1 180px; min-width: 0; }
+.new-category .hint:empty { display: none; }
+.new-category .link-button { align-self: flex-start; background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+.new-category .hint { margin: 0; font-size: 0.9em; }

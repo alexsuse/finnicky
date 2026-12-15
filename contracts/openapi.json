@@ -628,6 +628,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "A category with the same name already exists"
           }
         }
       }

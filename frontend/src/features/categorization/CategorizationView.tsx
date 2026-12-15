@@ -1,12 +1,13 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { get, post } from '../../api/client';
+import { ApiError, get, post } from '../../api/client';
 import type { components } from '../../api/schema';
 import { money } from '../../components/format';
 import { type OwnerTreatment, ownerTreatments, treatmentLabels } from '../bank/labels';
 
 type CategorizationQueue = components['schemas']['CategorizationQueue'];
 type CategoriesResponse = components['schemas']['CategoriesResponse'];
+type CategoryView = components['schemas']['CategoryView'];
 type MerchantSummary = components['schemas']['MerchantSummary'];
 type ClassificationRequest = components['schemas']['MerchantClassificationRequest'];
 type ClassificationResult = components['schemas']['MerchantClassificationResult'];
@@ -26,6 +27,89 @@ export function classificationAnnouncement(result: ClassificationResult): string
   if (card > 0) return `Aplicado a ${rows(card)} do cartão.`;
   if (bank > 0) return `Aplicado a ${rows(bank)} da conta.`;
   return 'Classificação salva; nenhum lançamento foi alterado.';
+}
+
+// Same identity the API uses for duplicate names: case, accents and spacing are ignored.
+function sameName(a: string, b: string) {
+  const key = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '')
+    .toLocaleLowerCase('pt-BR').split(/\s+/).filter(Boolean).join(' ');
+  return key(a) === key(b);
+}
+
+function NewCategory({ categories, disabled, onCreated }: {
+  categories: CategoryView[];
+  disabled: boolean;
+  onCreated: (category: CategoryView) => void;
+}) {
+  const inputId = useId();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const create = useMutation({
+    mutationFn: (value: string) => post<CategoryView>('/api/categories', { name: value }),
+    onSuccess: (category) => {
+      client.setQueryData<CategoriesResponse>(['categories'], (current) => current && {
+        categories: [...current.categories, category]
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      });
+      void client.invalidateQueries({ queryKey: ['categories'] });
+      onCreated(category);
+      setMessage(`Categoria “${category.name}” criada e selecionada.`);
+      setName('');
+      setOpen(false);
+    },
+    onError: (error) => setMessage(error instanceof ApiError && error.status === 409
+      ? 'Já existe uma categoria com esse nome.'
+      : 'Não foi possível criar a categoria.'),
+  });
+
+  const submit = () => {
+    const value = name.trim();
+    if (!value || create.isPending) return;
+    const existing = categories.find((item) => sameName(item.name, value));
+    if (existing) {
+      onCreated(existing);
+      setMessage(`A categoria “${existing.name}” já existe e foi selecionada.`);
+      setName('');
+      setOpen(false);
+      return;
+    }
+    create.mutate(value);
+  };
+
+  return (
+    <div className="new-category">
+      {open ? (
+        <>
+          <label htmlFor={inputId}>Nome da nova categoria</label>
+          <div className="new-category-row">
+            <input id={inputId} value={name} maxLength={100} autoFocus
+              disabled={disabled || create.isPending}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') { event.preventDefault(); submit(); }
+                if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
+              }} />
+            <button type="button" disabled={disabled || create.isPending || !name.trim()}
+              onClick={submit}>
+              {create.isPending ? 'Criando…' : 'Criar categoria'}
+            </button>
+            <button type="button" disabled={create.isPending}
+              onClick={() => { setOpen(false); setName(''); }}>
+              Cancelar
+            </button>
+          </div>
+        </>
+      ) : (
+        <button type="button" className="link-button" disabled={disabled}
+          onClick={() => { setOpen(true); setMessage(''); }}>
+          + Nova categoria
+        </button>
+      )}
+      <p role="status" className="hint">{message}</p>
+    </div>
+  );
 }
 
 function MerchantForm({ merchant, categories, onSaved, onSkip }: {
@@ -88,6 +172,8 @@ function MerchantForm({ merchant, categories, onSaved, onSkip }: {
             ))}
           </select>
         </label>
+        <NewCategory categories={categories} disabled={save.isPending}
+          onCreated={(created) => setCategory(created.id)} />
         {hasBank && (
           <fieldset className="treatment-choice" disabled={save.isPending}>
             <legend>Tratamento na conta</legend>

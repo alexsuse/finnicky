@@ -79,6 +79,8 @@ unconfirmed printed names by the corresponding card ID.
   register the printed name from that same-account card and assign the new identity.
 - GET /api/categories and GET /api/cardholders: filter/editor choices.
 - POST /api/categories and POST /api/cardholders: create a catalog entry with a name.
+  Category names are trimmed and collapsed; a name equal to an existing category when
+  case, accents and spacing are ignored returns 409.
 - GET /api/source-documents/{id}/download: authorized original, safe content disposition.
 - GET /api/source-documents/review: archived statements that require review.
 

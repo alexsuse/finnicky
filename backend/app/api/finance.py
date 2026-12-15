@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
@@ -15,6 +16,7 @@ from app.api.schemas import (
     CategoryView,
 )
 from app.auth.security import get_db, require_csrf, require_session
+from app.finance.merchants import merchant_key
 from app.finance.service import (
     InvalidReferenceError,
     NotFoundError,
@@ -44,9 +46,15 @@ def checked_name(payload: CatalogName) -> str:
     response_model=CategoryView,
     status_code=201,
     dependencies=[Depends(require_csrf)],
+    responses={409: {"description": "A category with the same name already exists"}},
 )
 def create_category(payload: CatalogName, db: Session = Depends(get_db)):
-    row = Category(id=str(uuid4()), name=checked_name(payload))
+    name = checked_name(payload)
+    # Names that differ only in case, accents or spacing are the same category.
+    wanted = merchant_key(name)
+    if any(merchant_key(existing) == wanted for existing in db.scalars(select(Category.name))):
+        raise HTTPException(409, "A category with this name already exists")
+    row = Category(id=str(uuid4()), name=" ".join(name.split()))
     db.add(row)
     db.commit()
     return CategoryView(id=row.id, name=row.name)

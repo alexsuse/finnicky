@@ -65,6 +65,16 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
     .getByRole('button', { name: 'SINTETICO APLICACAO CDB' }).click();
   await expect(page.getByRole('heading', { name: 'SINTETICO APLICACAO CDB' })).toBeVisible();
   await page.getByRole('radio', { name: 'Transferência' }).check();
+  // A new category can be created inline and is selected right away.
+  await page.getByRole('button', { name: '+ Nova categoria' }).click();
+  await page.getByLabel('Nome da nova categoria').fill('Investimentos sintéticos');
+  await page.getByRole('button', { name: 'Criar categoria' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Categoria/ }))
+    .toHaveText('Categoria “Investimentos sintéticos” criada e selecionada.');
+  await expect(page.getByRole('combobox', { name: 'Categoria' }))
+    .toHaveValue(/.+/);
+  await expect(page.getByRole('combobox', { name: 'Categoria' }).locator('option:checked'))
+    .toHaveText('Investimentos sintéticos');
   await page.getByRole('button', { name: 'Salvar e avançar' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Aplicado/ }))
     .toHaveText('Aplicado a 1 lançamento da conta.');

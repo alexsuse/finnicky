@@ -59,7 +59,8 @@ Acceptance: history totals match unfiltered detail and never hide gaps as zeroes
 - Overlapping statements never duplicate rows: the bank's FITID identifies each row
   within an account. Identical-looking rows with different FITIDs are kept.
 - Categorization flow: a queue of merchants without an owner rule, card and bank
-  together, ordered by total amount, with progress.
+  together, ordered by total amount, with progress. The owner can create a category
+  inline; it is selected at once, and an existing name is reused instead of duplicated.
 
 ## Import workflow
 Owner chooses PDF files in the browser, or, when a backend folder is configured, selects
