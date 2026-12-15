@@ -20,6 +20,7 @@ from app.finance.merchants import merchant_key
 from app.imports.adapters.itau.parser import parse_itau_pdf_bytes
 from app.imports.archive import store_immutable_pdf
 from app.imports.contracts import BillImportDraft
+from app.imports.ofx.matching import match_card_payments_safely
 from app.storage.models import (
     Account,
     Card,
@@ -650,6 +651,8 @@ def import_pdf_bytes(
                 source_document_id=existing_doc.id if existing_doc is not None else None,
             )
         return
+    # Link this bill's payment if its checking-account debit was imported first (D15).
+    match_card_payments_safely(engine)
 
 
 def start_import_run(engine: Engine) -> str:
