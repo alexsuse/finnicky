@@ -18,6 +18,18 @@ test('owner uploads a synthetic bill, edits it, and signs out', async ({ page })
   await page.getByRole('button', { name: 'Mês em detalhe' }).click();
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('412,00');
 
+  // Month navigation crosses months, including ones without a bill.
+  const monthInput = page.getByLabel('Mês de vencimento');
+  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  await expect(monthInput).toHaveValue('2026-11');
+  await expect(page.getByRole('alert')).toHaveText('Nenhuma fatura disponível para este mês.');
+  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  await expect(monthInput).toHaveValue('2027-01');
+  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  await expect(monthInput).toHaveValue('2026-12');
+  await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('412,00');
+
   const holderFilter = page.getByRole('combobox', { name: 'Titular', exact: true });
   await holderFilter.selectOption({ label: 'Ana Exemplo · Final 1001' });
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('200,00');

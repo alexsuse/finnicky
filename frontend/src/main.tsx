@@ -1,12 +1,22 @@
 import { lazy, StrictMode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ApiError } from './api/client';
 import { LoginForm } from './features/auth/LoginForm';
 import { LogoutButton } from './features/auth/LogoutButton';
 import { SessionProvider, useSession } from './features/auth/SessionContext';
 import './style.css';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // A 4xx (e.g. a month without a bill, an expired session) will not change on retry;
+      // retry only network and server failures, so missing months show at once.
+      retry: (failureCount, error) =>
+        !(error instanceof ApiError && error.status < 500) && failureCount < 3,
+    },
+  },
+});
 
 // Route-level views are code-split so heavy dependencies (e.g. the history
 // charts) are only downloaded when the view is opened.
@@ -20,10 +30,21 @@ const MonthlyView = lazy(() =>
   import('./features/monthly/MonthlyView').then((m) => ({ default: m.MonthlyView })),
 );
 
+/** Move a YYYY-MM month key by whole months, across year boundaries. */
+function shiftMonth(month: string, delta: number): string {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const index = year * 12 + (monthNumber - 1) + delta;
+  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
 function AuthenticatedApp() {
   const [view, setView] = useState<'monthly' | 'cards' | 'history' | 'imports'>('monthly');
   const [month, setMonth] = useState('2026-12');
   const [card, setCard] = useState('');
+  function changeMonth(value: string) {
+    setMonth(value);
+    setCard('');
+  }
   function openMonth(value: string) {
     setMonth(value);
     setView('monthly');
@@ -68,17 +89,32 @@ function AuthenticatedApp() {
           {view === 'imports' && 'Importar faturas'}
         </h1>
         {monthlyView && (
-          <label>
-            Mês de vencimento
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                setCard('');
-              }}
-            />
-          </label>
+          <div className="month-nav" role="group" aria-label="Navegação entre meses">
+            <button
+              type="button"
+              aria-label="Mês anterior"
+              disabled={!month}
+              onClick={() => changeMonth(shiftMonth(month, -1))}
+            >
+              ‹
+            </button>
+            <label>
+              Mês de vencimento
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => changeMonth(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              aria-label="Próximo mês"
+              disabled={!month}
+              onClick={() => changeMonth(shiftMonth(month, 1))}
+            >
+              ›
+            </button>
+          </div>
         )}
       </div>
 
