@@ -56,8 +56,11 @@ Acceptance: history totals match unfiltered detail and never hide gaps as zeroes
 - Combined month: spending = card spending (due month) + bank expenses (posting month);
   income = bank income; net = income - spending. It shows which bills were paid that
   month and how many merchants still need review.
-- Overlapping statements never duplicate rows: the bank's FITID identifies each row
-  within an account. Identical-looking rows with different FITIDs are kept.
+- Overlapping statements never duplicate rows (D19). Itaú FITIDs are the posting date
+  plus a sequence in file order, so they change between exports; a row is instead the same
+  row when its account, posting date, signed amount and memo match. Occurrences are
+  counted: two identical purchases on one day stay two rows, and a later export showing a
+  third adds only that one.
 - Categorization flow: a queue of merchants without an owner rule, card and bank
   together, ordered by total amount, with progress. The owner can create a category
   inline; it is selected at once, and an existing name is reused instead of duplicated.

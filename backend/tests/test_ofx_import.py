@@ -329,18 +329,6 @@ def _assert_review_without_rows(engine, run_file, code) -> None:
         ).all() == []
 
 
-def test_fitid_conflict_goes_to_review(engine, do_import) -> None:
-    do_import(MAIN)
-    changed = synthetic_ofx([
-        ("90000000008", "20261210", "-98.90", "SINTETICO PIX FARMACIA EXEMPLO"),
-        ("90000000099", "20261211", "-1.00", "SINTETICO NOVA"),
-    ])
-    run_file = do_import(changed)
-    _assert_review_without_rows(engine, run_file, "fitid_conflict")
-    assert "9890" not in run_file.warnings_json and "98.90" not in run_file.warnings_json
-    assert "90000000099" not in rows(engine)
-
-
 def test_non_brl_file_goes_to_review(engine, do_import) -> None:
     run_file = do_import(synthetic_ofx(
         [("U1", "20261203", "-10.00", "SINTETICO USD")], currency="USD"))

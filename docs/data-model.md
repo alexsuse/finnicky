@@ -47,7 +47,7 @@ domestic subtotals must not be mistaken for totals including international spend
 - `bank_statements`: one per imported OFX file (unique source document), raw and parsed
   period, ledger balance and date, status accepted or needs_review, new and duplicate
   row counts.
-- `bank_transactions`: unique (account, FITID); raw posted text and parsed date, `month`
+- `bank_transactions`: deduplicated by content per account (D19): (posting date, signed amount, memo ignoring case, accents and spacing), counted so identical rows on one day stay separate; FITID kept as provenance, not unique; raw posted text and parsed date, `month`
   = posting month; signed integer centavos (debits negative); memo, `merchant_key`,
   category, `treatment` in (expense, income, transfer, card_payment), optional link to
   the paid card `statements` row, optional review reason. A card payment must be a debit.

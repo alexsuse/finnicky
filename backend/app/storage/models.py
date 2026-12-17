@@ -171,7 +171,10 @@ class BankStatement(Base):
 
 
 class BankTransaction(Base):
-    """A checking-account row, unique per account by the bank's FITID.
+    """A checking-account row. Deduplicated by content, not FITID (D19).
+
+    Itaú FITIDs are the posting date plus a per-day sequence in file order, so the same
+    row can carry another FITID in another export. ``fitid`` is kept as provenance.
 
     Reported in the calendar month of ``posted_date``. Signed integer centavos: debits are
     negative. ``treatment`` decides how the row counts (D14): card payments and transfers
@@ -180,7 +183,7 @@ class BankTransaction(Base):
 
     __tablename__ = "bank_transactions"
     __table_args__ = (
-        UniqueConstraint("bank_account_id", "fitid"),
+        Index("ix_bank_transactions_account_posted", "bank_account_id", "posted_date"),
         CheckConstraint(
             "treatment IN ('expense', 'income', 'transfer', 'card_payment')",
             name="ck_bank_transaction_treatment",

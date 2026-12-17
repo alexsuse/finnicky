@@ -11,7 +11,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import UTC, datetime
+from collections import Counter
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -132,6 +133,40 @@ def _treatment(session: Session, key: str, amount_centavos: int) -> str:
     return default_bank_treatment(key, amount_centavos)
 
 
+def _signature(posted: date, amount_centavos: int, memo: str) -> tuple[date, int, str]:
+    """What identifies a checking-account row across exports (D19).
+
+    Itaú FITIDs are the posting date plus a per-day sequence in file order, so they shift
+    when a day is exported partially or in another order. Spacing, case and accents in the
+    memo are ignored; the date, signed amount and memo text must match.
+    """
+    return posted, amount_centavos, merchant_key(memo)
+
+
+def _stored_occurrences(
+    session: Session, account_id: str, parsed: OfxStatement
+) -> Counter[tuple[date, int, str]]:
+    """How many times each signature is already stored for this account, on the days the
+    new file covers. Counting (not a set) keeps legitimate identical rows: two equal
+    purchases on one day in both exports stay two rows; a later export that shows a third
+    adds only the third.
+    """
+    days = sorted({tx.posted_date for tx in parsed.transactions if tx.posted_date})
+    stored: Counter[tuple[date, int, str]] = Counter()
+    for start in range(0, len(days), 500):
+        for row in session.execute(
+            select(
+                BankTransaction.posted_date, BankTransaction.amount_centavos,
+                BankTransaction.memo,
+            ).where(
+                BankTransaction.bank_account_id == account_id,
+                BankTransaction.posted_date.in_(days[start:start + 500]),
+            )
+        ):
+            stored[_signature(row.posted_date, row.amount_centavos, row.memo)] += 1
+    return stored
+
+
 def _persist(
     session: Session,
     *,
@@ -146,30 +181,6 @@ def _persist(
     account: BankAccount | None = None
     if parsed.bank_id and parsed.account_id:
         account = _bind_account(session, parsed.bank_id, parsed.account_id)
-
-    existing: dict[str, BankTransaction] = {}
-    if account is not None:
-        fitids = [t.fitid for t in parsed.transactions if t.fitid]
-        for start in range(0, len(fitids), 500):
-            for row in session.scalars(
-                select(BankTransaction).where(
-                    BankTransaction.bank_account_id == account.id,
-                    BankTransaction.fitid.in_(fitids[start:start + 500]),
-                )
-            ):
-                existing[row.fitid] = row
-        for tx in parsed.transactions:
-            stored = existing.get(tx.fitid)
-            if stored is not None and (
-                stored.posted_date != tx.posted_date
-                or stored.amount_centavos != tx.amount_centavos
-                or stored.memo != tx.memo
-            ):
-                warnings.append(_warning(
-                    "fitid_conflict",
-                    f"Transaction {tx.index}: an already imported transaction with this FITID "
-                    "has different data",
-                ))
 
     status = "needs_review" if warnings else "accepted"
     doc = _new_document(
@@ -199,12 +210,16 @@ def _persist(
         if status == "accepted":
             _ensure_unassigned(session)
             new_rows = duplicates = 0
+            already = _stored_occurrences(session, account.id, parsed)
             for tx in parsed.transactions:
-                if tx.fitid in existing:
-                    duplicates += 1
-                    continue
                 # The parser guarantees these on an accepted file.
                 assert tx.posted_date is not None and tx.amount_centavos is not None
+                signature = _signature(tx.posted_date, tx.amount_centavos, tx.memo)
+                if already[signature] > 0:
+                    # This occurrence is already stored from another statement (D19).
+                    already[signature] -= 1
+                    duplicates += 1
+                    continue
                 key = merchant_key(tx.memo)
                 session.add(BankTransaction(
                     id=str(uuid4()),

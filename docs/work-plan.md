@@ -104,8 +104,8 @@ totals, and API contracts with stub routes.
 ### ING-04
 Parse Itaú OFX 1.02 (SGML, charset from the header) into integer centavos, preserving
 raw dates and memo text. Bind the account by bank ID plus full account ID, never last
-four digits. Deduplicate rows by (account, FITID) across overlapping files; a reused
-FITID with different data sends the file to review. Files with warnings create no rows.
+four digits. Deduplicate rows across overlapping files by counted content (D19, which
+replaced the original FITID rule). Files with warnings create no rows.
 Link a card-bill payment when exactly one debit equals a bill's amount due within five
 days of its due date, in either import order; ambiguity is flagged, never guessed.
 
