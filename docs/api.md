@@ -74,6 +74,16 @@ unconfirmed printed names by the corresponding card ID.
   month), source and final digits, amount, current category and treatment, installment,
   and whether its bill or statement is still under review. `total_count` counts all rows.
   404 when the key has no rows.
+- POST /api/merchant-similar (D18): `{merchant_key, limit?}` in the body (read-only,
+  CSRF-protected). Merchants whose descriptions look like variants of this one, most
+  similar first, each a `MerchantSummary` plus `score` (1 same core name, 0.95 one name
+  inside the other, else fuzzy) and `preselected` (exact or contained, still pending).
+  `suggestion`: the category, and bank treatment when both have checking-account rows,
+  of the most similar merchant the owner reviewed, with that merchant's description.
+- POST /api/merchant-classifications also takes `also_merchant_keys`: merchants the
+  owner confirmed as similar get the same category in the same transaction; a treatment
+  reaches only those with checking-account rows. `merchants_updated` counts them all.
+  An unknown key fails the whole request.
 - PATCH /api/transactions/{id}/category: category ID. Sets the category for the
   transaction's merchant: every past and future transaction with the same `merchant_key`
   takes it (CAT-02). Returns `{transaction, merchant_key, category_id,

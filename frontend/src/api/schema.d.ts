@@ -332,6 +332,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merchant-similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Similar Merchants
+         * @description Merchants that look like variants of this one, and a category suggestion (D18).
+         *
+         *     Read-only. POST only so the merchant key stays in the body and out of access logs.
+         */
+        post: operations["similar_merchants_api_merchant_similar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -565,6 +587,22 @@ export interface components {
             /** Merchants */
             merchants: components["schemas"]["MerchantSummary"][];
         };
+        /**
+         * CategorySuggestion
+         * @description The category (and bank treatment) of the most similar merchant the owner reviewed.
+         */
+        CategorySuggestion: {
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer") | null;
+            /** Based On Merchant Key */
+            based_on_merchant_key: string;
+            /** Based On Description */
+            based_on_description: string;
+        };
         /** CategoryUpdateRequest */
         CategoryUpdateRequest: {
             /** Category Id */
@@ -732,6 +770,8 @@ export interface components {
             category_id?: string | null;
             /** Treatment */
             treatment?: ("expense" | "income" | "transfer") | null;
+            /** Also Merchant Keys */
+            also_merchant_keys?: string[];
         };
         /** MerchantClassificationResult */
         MerchantClassificationResult: {
@@ -745,6 +785,11 @@ export interface components {
             affected_card_transactions: number;
             /** Affected Bank Transactions */
             affected_bank_transactions: number;
+            /**
+             * Merchants Updated
+             * @default 1
+             */
+            merchants_updated: number;
         };
         /** MerchantSummary */
         MerchantSummary: {
@@ -895,6 +940,52 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** SimilarMerchant */
+        SimilarMerchant: {
+            /** Merchant Key */
+            merchant_key: string;
+            /** Description */
+            description: string;
+            /** Sources */
+            sources: ("card" | "bank")[];
+            /** Transaction Count */
+            transaction_count: number;
+            /** Total Centavos */
+            total_centavos: number;
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer") | null;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Score */
+            score: number;
+            /** Preselected */
+            preselected: boolean;
+        };
+        /** SimilarMerchants */
+        SimilarMerchants: {
+            /** Merchant Key */
+            merchant_key: string;
+            suggestion: components["schemas"]["CategorySuggestion"] | null;
+            /** Merchants */
+            merchants: components["schemas"]["SimilarMerchant"][];
+        };
+        /**
+         * SimilarMerchantsRequest
+         * @description Merchant key travels in the body, never the URL, so access logs never hold it.
+         */
+        SimilarMerchantsRequest: {
+            /** Merchant Key */
+            merchant_key: string;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
         };
         /** TransactionView */
         TransactionView: {
@@ -1915,6 +2006,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MerchantTransactions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    similar_merchants_api_merchant_similar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimilarMerchantsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarMerchants"];
                 };
             };
             /** @description Bad Request */

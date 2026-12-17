@@ -17,6 +17,8 @@ from app.api.schemas import (
     MerchantTransactions,
     MerchantTransactionsRequest,
     OwnerTreatment,
+    SimilarMerchants,
+    SimilarMerchantsRequest,
     Treatment,
 )
 from app.auth.security import get_db, require_csrf, require_session
@@ -81,9 +83,9 @@ def categorization_queue(
 def classify_merchant(payload: MerchantClassificationRequest, db: Session = Depends(get_db)):
     """Set the merchant's category and/or bank treatment, merchant-wide (D12, D16)."""
     try:
-        return service.classify_merchant(
-            db, payload.merchant_key, category_id=payload.category_id,
-            treatment=payload.treatment,
+        return service.classify_merchants(
+            db, payload.merchant_key, also_merchant_keys=payload.also_merchant_keys,
+            category_id=payload.category_id, treatment=payload.treatment,
         )
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -103,6 +105,22 @@ def merchant_transactions(payload: MerchantTransactionsRequest, db: Session = De
     """
     try:
         return service.merchant_transactions(db, payload.merchant_key, payload.limit)
+    except NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post(
+    "/merchant-similar",
+    response_model=SimilarMerchants,
+    dependencies=[Depends(require_csrf)],
+)
+def similar_merchants(payload: SimilarMerchantsRequest, db: Session = Depends(get_db)):
+    """Merchants that look like variants of this one, and a category suggestion (D18).
+
+    Read-only. POST only so the merchant key stays in the body and out of access logs.
+    """
+    try:
+        return service.similar_merchants(db, payload.merchant_key, payload.limit)
     except NotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
 

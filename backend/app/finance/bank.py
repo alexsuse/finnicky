@@ -20,13 +20,17 @@ from app.api.schemas import (
     Breakdown,
     CardPaymentView,
     CategorizationQueue,
+    CategorySuggestion,
     CombinedMonth,
     MerchantClassificationResult,
     MerchantSummary,
     MerchantTransactions,
     MerchantTransactionView,
+    SimilarMerchant,
+    SimilarMerchants,
 )
 from app.finance.service import InvalidReferenceError, NotFoundError
+from app.finance.similar import merchant_family, preselect, similarity
 from app.reporting.service import detail as card_month_detail
 from app.storage.models import (
     BankAccount,
@@ -41,6 +45,7 @@ from app.storage.models import (
 )
 
 ACCEPTED = "accepted"
+UNASSIGNED = "unassigned"
 CARD_PAYMENT = "card_payment"
 
 
@@ -390,6 +395,7 @@ def classify_merchant(
     category_id: str | None = None,
     treatment: str | None = None,
     now: datetime | None = None,
+    commit: bool = True,
 ) -> MerchantClassificationResult:
     """Set a merchant's category and/or bank treatment for every past and future row.
 
@@ -476,7 +482,8 @@ def classify_merchant(
         ) or db.scalar(
             select(BankTransaction.category_id).where(BankTransaction.merchant_key == merchant_key)
         )
-    db.commit()
+    if commit:
+        db.commit()
     return MerchantClassificationResult(
         merchant_key=merchant_key,
         category_id=resolved_category,
@@ -530,4 +537,101 @@ def merchant_transactions(db: Session, merchant_key: str, limit: int = 100) -> M
     )
     return MerchantTransactions(
         merchant_key=merchant_key, total_count=len(rows), transactions=rows[:limit]
+    )
+
+
+def classify_merchants(
+    db: Session,
+    merchant_key: str,
+    *,
+    also_merchant_keys: list[str],
+    category_id: str | None = None,
+    treatment: str | None = None,
+) -> MerchantClassificationResult:
+    """Classify a merchant and the similar merchants the owner confirmed (D18), atomically.
+
+    The treatment reaches only confirmed merchants that have checking-account rows; a
+    card-only similar merchant takes the category alone. Unknown keys fail the whole call.
+    """
+    now = datetime.now(UTC)
+    others = [key for key in dict.fromkeys(also_merchant_keys) if key != merchant_key]
+    try:
+        result = classify_merchant(
+            db, merchant_key, category_id=category_id, treatment=treatment, now=now,
+            commit=False,
+        )
+        card, bank = result.affected_card_transactions, result.affected_bank_transactions
+        for key in others:
+            has_bank = db.scalar(
+                select(func.count()).select_from(BankTransaction)
+                .where(BankTransaction.merchant_key == key)
+            )
+            other_treatment = treatment if has_bank else None
+            if category_id is None and other_treatment is None:
+                continue  # A treatment-only choice does not apply to card-only merchants.
+            other = classify_merchant(
+                db, key, category_id=category_id, treatment=other_treatment, now=now,
+                commit=False,
+            )
+            card += other.affected_card_transactions
+            bank += other.affected_bank_transactions
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return result.model_copy(update={
+        "affected_card_transactions": card,
+        "affected_bank_transactions": bank,
+        "merchants_updated": 1 + len(others),
+    })
+
+
+def similar_merchants(db: Session, merchant_key: str, limit: int = 50) -> SimilarMerchants:
+    """Merchants whose descriptions look like variants of this one, and a suggestion.
+
+    Comparison is pairwise (never transitive) against every merchant in reports. People
+    paid by PIX match only on the identical printed name.
+    """
+    merchants = categorization_queue(db, status="all", limit=1_000_000).merchants
+    target = next((m for m in merchants if m.merchant_key == merchant_key), None)
+    if target is None:
+        raise NotFoundError("Unknown merchant")
+    family = merchant_family(merchant_key)
+    scored = []
+    for other in merchants:
+        if other.merchant_key == merchant_key:
+            continue
+        score = similarity(family, merchant_family(other.merchant_key))
+        if score:
+            scored.append((score, other))
+    scored.sort(key=lambda item: (-item[0], not item[1].reviewed,
+                                  -item[1].total_centavos, item[1].merchant_key))
+
+    suggestion = None
+    # "Sem categoria" is never a useful suggestion (a merchant reviewed only for treatment).
+    reviewed = [(score, other) for score, other in scored
+                if other.reviewed and other.category_id != UNASSIGNED]
+    if reviewed:
+        best = reviewed[0][0]
+        top = [other for score, other in reviewed if score == best]
+        votes = Counter(other.category_id for other in top)
+        category_id = min(votes.items(), key=lambda item: (-item[1], item[0]))[0]
+        source = next(other for other in top if other.category_id == category_id)
+        bank_sources = [o for o in top if "bank" in o.sources and o.treatment is not None]
+        suggested_treatment = None
+        if "bank" in target.sources and bank_sources:
+            suggested_treatment = Counter(o.treatment for o in bank_sources).most_common(1)[0][0]
+        suggestion = CategorySuggestion(
+            category_id=category_id, category=source.category, treatment=suggested_treatment,
+            based_on_merchant_key=source.merchant_key,
+            based_on_description=source.description,
+        )
+    return SimilarMerchants(
+        merchant_key=merchant_key,
+        suggestion=suggestion,
+        merchants=[
+            SimilarMerchant(**other.model_dump(), score=round(score, 3),
+                            preselected=preselect(score) and not other.reviewed)
+            for score, other in scored[:limit]
+        ],
     )

@@ -1259,6 +1259,68 @@
         }
       }
     },
+    "/api/merchant-similar": {
+      "post": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Similar Merchants",
+        "description": "Merchants that look like variants of this one, and a category suggestion (D18).\n\nRead-only. POST only so the merchant key stays in the body and out of access logs.",
+        "operationId": "similar_merchants_api_merchant_similar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarMerchantsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarMerchants"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -1991,6 +2053,52 @@
         ],
         "title": "CategorizationQueue"
       },
+      "CategorySuggestion": {
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "based_on_merchant_key": {
+            "type": "string",
+            "title": "Based On Merchant Key"
+          },
+          "based_on_description": {
+            "type": "string",
+            "title": "Based On Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_id",
+          "category",
+          "treatment",
+          "based_on_merchant_key",
+          "based_on_description"
+        ],
+        "title": "CategorySuggestion",
+        "description": "The category (and bank treatment) of the most similar merchant the owner reviewed."
+      },
       "CategoryUpdateRequest": {
         "properties": {
           "category_id": {
@@ -2464,6 +2572,14 @@
               }
             ],
             "title": "Treatment"
+          },
+          "also_merchant_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Also Merchant Keys"
           }
         },
         "type": "object",
@@ -2506,6 +2622,11 @@
           "affected_bank_transactions": {
             "type": "integer",
             "title": "Affected Bank Transactions"
+          },
+          "merchants_updated": {
+            "type": "integer",
+            "title": "Merchants Updated",
+            "default": 1
           }
         },
         "type": "object",
@@ -2942,6 +3063,142 @@
           "expires_at"
         ],
         "title": "SessionResponse"
+      },
+      "SimilarMerchant": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sources": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "card",
+                "bank"
+              ]
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          },
+          "total_centavos": {
+            "type": "integer",
+            "title": "Total Centavos"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "title": "Reviewed"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "preselected": {
+            "type": "boolean",
+            "title": "Preselected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key",
+          "description",
+          "sources",
+          "transaction_count",
+          "total_centavos",
+          "category_id",
+          "category",
+          "treatment",
+          "reviewed",
+          "score",
+          "preselected"
+        ],
+        "title": "SimilarMerchant"
+      },
+      "SimilarMerchants": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategorySuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merchants": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarMerchant"
+            },
+            "type": "array",
+            "title": "Merchants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key",
+          "suggestion",
+          "merchants"
+        ],
+        "title": "SimilarMerchants"
+      },
+      "SimilarMerchantsRequest": {
+        "properties": {
+          "merchant_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Merchant Key"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 50
+          }
+        },
+        "type": "object",
+        "required": [
+          "merchant_key"
+        ],
+        "title": "SimilarMerchantsRequest",
+        "description": "Merchant key travels in the body, never the URL, so access logs never hold it."
       },
       "TransactionView": {
         "properties": {

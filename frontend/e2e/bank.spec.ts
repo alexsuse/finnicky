@@ -86,4 +86,18 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await expect(page.getByRole('status').filter({ hasText: /^Aplicado/ }))
     .toHaveText('Aplicado a 1 lançamento da conta.');
   await expect(page.getByRole('heading', { name: 'SINTETICO APLICACAO CDB' })).toHaveCount(0);
+
+  // A refund is a variant of its merchant: it is offered as similar and can share the choice.
+  await page.getByRole('button', { name: 'Todos', exact: true }).click();
+  await page.getByRole('region', { name: 'Fila de estabelecimentos', exact: true })
+    .getByRole('button', { name: 'Mercado Exemplo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mercado Exemplo', exact: true })).toBeVisible();
+  const similar = page.getByRole('group', { name: 'Aplicar também a estabelecimentos semelhantes' });
+  const refund = similar.getByRole('checkbox', { name: /Estorno Mercado Exemplo/ });
+  await refund.check();
+  await page.getByRole('combobox', { name: 'Categoria', exact: true })
+    .selectOption({ label: 'Investimentos sintéticos' });
+  await page.getByRole('button', { name: 'Salvar e avançar' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Aplicado/ }))
+    .toHaveText(/^Aplicado a \d+ lançamentos do cartão em 2 estabelecimentos\.$/);
 });

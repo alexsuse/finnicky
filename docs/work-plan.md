@@ -146,6 +146,12 @@ flow that works through the merchant queue with progress. Import view accepts OF
 - D17 (investment movements default to transfer): synthetic expectations recalculated
   by hand; backend 112 passed, Playwright 2 passed. Private OFX: the 38 investment rows
   (applications, redemptions, yields) are transfers, 3 bill payments still linked.
+- D18 (similar merchants proposed, never merged): backend 141 passed, Playwright 2 passed.
+  Private leave-one-out on the owner's 437 reviewed merchants: where a suggestion exists
+  it matched the owner's category 239 of 244 times; the 5 differences are PIX to the same
+  person the owner deliberately split. No pair of similar merchants outside those people
+  had conflicting owner categories once fuzzy matching required a "-CT" cut or a
+  contained name.
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.

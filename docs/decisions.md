@@ -19,6 +19,7 @@
 | D15 | Card payment linked only on a unique exact amount within 5 days of due date | Memo text does not name the bill; ambiguity goes to review |
 | D16 | Bank treatment (expense, income, transfer) is merchant-wide like categories | Same rule model as D12; PIX memos with distinct names stay separate |
 | D17 | Investment movements default to transfer (APLIC, APLICACAO, RESGATE, REND, RENDIMENTO, CDB, LCI, LCA, POUPANCA as whole words) | Own money moving to and from investments; owner rules still win; card payments win over both |
+| D18 | Similar merchants are proposed, never merged: variants (spacing, "-CT" cuts, processor prefixes, refunds, dates and terminal numbers in bank memos) are compared pairwise; exact or contained variants start ticked, fuzzy ones need a tick; PIX recipients match only on the identical printed name | The merchant key stays conservative (D12) and nothing reaches another merchant without the owner seeing it |
 
 Working choices to revisit before relevant issue: host machine/private-network setup,
 backup encryption/key recovery, revised-bill UX, and initial category taxonomy.

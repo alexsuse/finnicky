@@ -62,6 +62,9 @@ Acceptance: history totals match unfiltered detail and never hide gaps as zeroes
   together, ordered by total amount, with progress. The owner can create a category
   inline; it is selected at once, and an existing name is reused instead of duplicated.
   Each merchant shows a preview of the rows the choice will change, with their dates.
+  Similar merchants (the same place printed differently, its refunds, PIX to the same
+  printed name) are listed with checkboxes so one choice can cover them; a pending
+  merchant is pre-filled with the category of its most similar reviewed merchant (D18).
 
 ## Import workflow
 Owner chooses PDF files in the browser, or, when a backend folder is configured, selects

@@ -357,6 +357,7 @@ def test_classify_bank_merchant_as_transfer(client, engine):
         "merchant_key": "sintetico pix mercado exemplo", "category_id": "unassigned",
         "treatment": "transfer", "affected_card_transactions": 0,
         "affected_bank_transactions": 2,
+        "merchants_updated": 1,
     }
     nov = client.get("/api/bank/months/2026-11").json()
     assert nov["expense_centavos"] == 73200 - 30000
@@ -399,6 +400,7 @@ def test_classify_category_merchant_wide_across_card_and_bank(client, engine):
     assert resp.json() == {
         "merchant_key": "loja exemplo", "category_id": "groceries", "treatment": "expense",
         "affected_card_transactions": 2, "affected_bank_transactions": 1,
+        "merchants_updated": 1,
     }
     with Session(engine) as db:
         assert db.get(MerchantCategory, "loja exemplo").category_id == "groceries"

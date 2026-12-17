@@ -218,6 +218,9 @@ class MerchantClassificationRequest(BaseModel):
     merchant_key: str = Field(min_length=1)
     category_id: str | None = None
     treatment: OwnerTreatment | None = None
+    # D18: the owner may extend the same choice to merchants they confirmed as similar.
+    # A treatment reaches only those with checking-account rows.
+    also_merchant_keys: list[str] = Field(default_factory=list, max_length=500)
 
 
 class MerchantClassificationResult(BaseModel):
@@ -226,6 +229,7 @@ class MerchantClassificationResult(BaseModel):
     treatment: OwnerTreatment | None
     affected_card_transactions: int
     affected_bank_transactions: int
+    merchants_updated: int = 1  # The merchant itself plus confirmed similar merchants.
 
 
 class MerchantTransactionsRequest(BaseModel):
@@ -258,3 +262,31 @@ class MerchantTransactions(BaseModel):
     merchant_key: str
     total_count: int
     transactions: list[MerchantTransactionView]  # Newest first, at most `limit`.
+
+
+class SimilarMerchantsRequest(BaseModel):
+    """Merchant key travels in the body, never the URL, so access logs never hold it."""
+
+    merchant_key: str = Field(min_length=1)
+    limit: int = Field(default=50, ge=1, le=500)
+
+
+class SimilarMerchant(MerchantSummary):
+    score: float  # 1 = same core name; 0.95 = one name inside the other; else fuzzy.
+    preselected: bool  # Exact or contained variants start ticked; fuzzy ones do not.
+
+
+class CategorySuggestion(BaseModel):
+    """The category (and bank treatment) of the most similar merchant the owner reviewed."""
+
+    category_id: str
+    category: str
+    treatment: OwnerTreatment | None
+    based_on_merchant_key: str
+    based_on_description: str
+
+
+class SimilarMerchants(BaseModel):
+    merchant_key: str
+    suggestion: CategorySuggestion | None
+    merchants: list[SimilarMerchant]  # Most similar first, at most `limit`.

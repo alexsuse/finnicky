@@ -1,10 +1,11 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, get, post } from '../../api/client';
 import type { components } from '../../api/schema';
 import { money } from '../../components/format';
 import { type OwnerTreatment, ownerTreatments, treatmentLabels } from '../bank/labels';
 import { MerchantPreview } from './MerchantPreview';
+import { SimilarMerchantsField, useSimilarMerchants } from './SimilarMerchants';
 
 type CategorizationQueue = components['schemas']['CategorizationQueue'];
 type CategoriesResponse = components['schemas']['CategoriesResponse'];
@@ -24,9 +25,11 @@ function rows(count: number) {
 export function classificationAnnouncement(result: ClassificationResult): string {
   const card = result.affected_card_transactions;
   const bank = result.affected_bank_transactions;
-  if (card > 0 && bank > 0) return `Aplicado a ${rows(card)} do cartão e ${bank} da conta.`;
-  if (card > 0) return `Aplicado a ${rows(card)} do cartão.`;
-  if (bank > 0) return `Aplicado a ${rows(bank)} da conta.`;
+  const merchants = result.merchants_updated ?? 1;
+  const where = merchants > 1 ? ` em ${merchants} estabelecimentos` : '';
+  if (card > 0 && bank > 0) return `Aplicado a ${rows(card)} do cartão e ${bank} da conta${where}.`;
+  if (card > 0) return `Aplicado a ${rows(card)} do cartão${where}.`;
+  if (bank > 0) return `Aplicado a ${rows(bank)} da conta${where}.`;
   return 'Classificação salva; nenhum lançamento foi alterado.';
 }
 
@@ -124,11 +127,30 @@ function MerchantForm({ merchant, categories, onSaved, onSkip }: {
   const known = (id: string) => categories.some((item) => item.id === id);
   const [category, setCategory] = useState(known(merchant.category_id) ? merchant.category_id : '');
   const [treatment, setTreatment] = useState<OwnerTreatment | null>(merchant.treatment);
+  const similar = useSimilarMerchants(merchant.merchant_key);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [suggested, setSuggested] = useState(false);
+  const initialized = useRef(false);
+  // Once per merchant: tick exact variants, and pre-fill the suggestion for a pending
+  // merchant the owner has not touched yet.
+  useEffect(() => {
+    if (initialized.current || !similar.data) return;
+    initialized.current = true;
+    setSelected(new Set(similar.data.merchants
+      .filter((item) => item.preselected).map((item) => item.merchant_key)));
+    const suggestion = similar.data.suggestion;
+    if (!merchant.reviewed && suggestion && known(suggestion.category_id)) {
+      setCategory((current) => current || suggestion.category_id);
+      if (hasBank && suggestion.treatment) setTreatment(suggestion.treatment);
+      setSuggested(true);
+    }
+  });
   const save = useMutation({
     mutationFn: () => {
       const body: ClassificationRequest = { merchant_key: merchant.merchant_key };
       if (category) body.category_id = category;
       if (hasBank && treatment) body.treatment = treatment;
+      if (selected.size > 0) body.also_merchant_keys = [...selected];
       return post<ClassificationResult>('/api/merchant-classifications', body);
     },
     onSuccess: onSaved,
@@ -160,6 +182,14 @@ function MerchantForm({ merchant, categories, onSaved, onSkip }: {
         </div>
       </dl>
       <MerchantPreview merchantKey={merchant.merchant_key} />
+      {suggested && similar.data?.suggestion && (
+        <p className="suggestion" role="note">
+          Sugestão: <strong>{similar.data.suggestion.category}</strong>
+          {similar.data.suggestion.treatment && hasBank
+            ? ` (${treatmentLabels[similar.data.suggestion.treatment]})` : ''}
+          , como você categorizou “{similar.data.suggestion.based_on_description}”.
+        </p>
+      )}
       <form className="merchant-form" onSubmit={(event) => {
         event.preventDefault();
         if (!save.isPending && (category || (hasBank && treatment))) save.mutate();
@@ -190,6 +220,15 @@ function MerchantForm({ merchant, categories, onSaved, onSkip }: {
               Pagamentos de fatura são identificados automaticamente e não mudam.
             </small>
           </fieldset>
+        )}
+        {similar.data && (
+          <SimilarMerchantsField data={similar.data} selected={selected}
+            disabled={save.isPending}
+            onToggle={(key, checked) => setSelected((current) => {
+              const next = new Set(current);
+              if (checked) next.add(key); else next.delete(key);
+              return next;
+            })} />
         )}
         <div className="form-actions">
           <button type="submit" className="primary-button"
@@ -239,6 +278,7 @@ export function CategorizationView() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['categorization'] }),
       client.invalidateQueries({ queryKey: ['merchant-transactions'] }),
+      client.invalidateQueries({ queryKey: ['merchant-similar'] }),
       client.invalidateQueries({ queryKey: ['month'] }),
       client.invalidateQueries({ queryKey: ['history'] }),
       client.invalidateQueries({ queryKey: ['overview'] }),
