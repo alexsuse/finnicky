@@ -1,0 +1,605 @@
+{
+  "when": "2026-12-18T01:28:40.323Z",
+  "runs": {
+    "idbfs": {
+      "first": {
+        "storage": "idbfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 3366,
+          "packages_ready_ms": 4867,
+          "parsed_ms": 7270,
+          "db_done_ms": 10939
+        },
+        "parse_ms": 248,
+        "import_parser_ms": 2138,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 1,
+          "migrate_ms": 1170,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": false,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 33441,
+          "quota": 10737451681
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 10976,
+        "served": {
+          "requests": 26,
+          "bytes": 24638730
+        }
+      },
+      "reload": {
+        "storage": "idbfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2839,
+          "packages_ready_ms": 4364,
+          "parsed_ms": 6751,
+          "db_done_ms": 9800
+        },
+        "parse_ms": 144,
+        "import_parser_ms": 2238,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 2,
+          "migrate_ms": 914,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": true,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 96483,
+          "quota": 10737514723
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 9820,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      },
+      "restart": {
+        "storage": "idbfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2599,
+          "packages_ready_ms": 4010,
+          "parsed_ms": 5878,
+          "db_done_ms": 8857
+        },
+        "parse_ms": 156,
+        "import_parser_ms": 1703,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 3,
+          "migrate_ms": 847,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": true,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 159129,
+          "quota": 10737577369
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 8891,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      },
+      "afterClear": {
+        "storage": "idbfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2277,
+          "packages_ready_ms": 3535,
+          "parsed_ms": 5248,
+          "db_done_ms": 8069
+        },
+        "parse_ms": 121,
+        "import_parser_ms": 1587,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 1,
+          "migrate_ms": 891,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": false,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 33439,
+          "quota": 10737451679
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 8090,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      }
+    },
+    "opfs": {
+      "first": {
+        "storage": "opfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 3469,
+          "packages_ready_ms": 5103,
+          "parsed_ms": 7093,
+          "db_done_ms": 10747
+        },
+        "parse_ms": 223,
+        "import_parser_ms": 1752,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 1,
+          "migrate_ms": 1120,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": false,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 286898,
+          "quota": 10737705138
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 10769,
+        "served": {
+          "requests": 26,
+          "bytes": 24638730
+        }
+      },
+      "reload": {
+        "storage": "opfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2409,
+          "packages_ready_ms": 3772,
+          "parsed_ms": 5927,
+          "db_done_ms": 9724
+        },
+        "parse_ms": 180,
+        "import_parser_ms": 1972,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 2,
+          "migrate_ms": 972,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": true,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 286898,
+          "quota": 10737705138
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 9741,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      },
+      "restart": {
+        "storage": "opfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2700,
+          "packages_ready_ms": 3945,
+          "parsed_ms": 6268,
+          "db_done_ms": 11017
+        },
+        "parse_ms": 238,
+        "import_parser_ms": 2072,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 3,
+          "migrate_ms": 1193,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": true,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 286898,
+          "quota": 10737705138
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 11051,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      },
+      "afterClear": {
+        "storage": "opfs",
+        "crypto": "stub",
+        "cryptography_version": "0+finnicky-spike-stub",
+        "identical_to_native": true,
+        "marks": {
+          "pyodide_ready_ms": 2582,
+          "packages_ready_ms": 4056,
+          "parsed_ms": 6046,
+          "db_done_ms": 14103
+        },
+        "parse_ms": 174,
+        "import_parser_ms": 1811,
+        "db": {
+          "alembic_head": "9c4e2b7d1f53",
+          "journal_mode": "wal",
+          "foreign_keys": 1,
+          "tables": [
+            "accounts",
+            "alembic_version",
+            "bank_accounts",
+            "bank_statements",
+            "bank_transactions",
+            "cardholders",
+            "cards",
+            "categories",
+            "import_run_files",
+            "import_runs",
+            "merchant_categories",
+            "merchant_treatments",
+            "owner_credentials",
+            "sessions",
+            "source_documents",
+            "statements",
+            "transactions"
+          ],
+          "spike_rows": 1,
+          "migrate_ms": 1100,
+          "sqlite_version": "3.39.0",
+          "db_file_existed_before": false,
+          "files_after": [
+            "finnicky.sqlite3"
+          ],
+          "db_bytes": 286720
+        },
+        "storage_estimate": {
+          "usage": 286898,
+          "quota": 10737705138
+        },
+        "persisted": false,
+        "persist_request": false,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "wall_ms": 14116,
+        "served": {
+          "requests": 0,
+          "bytes": 0
+        }
+      }
+    }
+  },
+  "crypto_probe": {
+    "crypto_import": "ok",
+    "wall_ms": 4585,
+    "served": {
+      "requests": 11,
+      "bytes": 15917631
+    }
+  },
+  "real_crypto_parse": {
+    "storage": "none",
+    "crypto": "real",
+    "cryptography_version": "47.0.0",
+    "identical_to_native": true,
+    "marks": {
+      "pyodide_ready_ms": 4421,
+      "packages_ready_ms": 6342,
+      "parsed_ms": 8514
+    },
+    "parse_ms": 249,
+    "import_parser_ms": 1907,
+    "db": null,
+    "storage_estimate": {
+      "usage": 0,
+      "quota": 10737418240
+    },
+    "persisted": false,
+    "persist_request": false,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+    "wall_ms": 8583,
+    "served": {
+      "requests": 29,
+      "bytes": 27019877
+    }
+  },
+  "cold_cpu_4x": {
+    "storage": "idbfs",
+    "crypto": "stub",
+    "cryptography_version": "0+finnicky-spike-stub",
+    "identical_to_native": true,
+    "marks": {
+      "pyodide_ready_ms": 21635,
+      "packages_ready_ms": 31235,
+      "parsed_ms": 45598,
+      "db_done_ms": 76319
+    },
+    "parse_ms": 1581,
+    "import_parser_ms": 12706,
+    "db": {
+      "alembic_head": "9c4e2b7d1f53",
+      "journal_mode": "wal",
+      "foreign_keys": 1,
+      "tables": [
+        "accounts",
+        "alembic_version",
+        "bank_accounts",
+        "bank_statements",
+        "bank_transactions",
+        "cardholders",
+        "cards",
+        "categories",
+        "import_run_files",
+        "import_runs",
+        "merchant_categories",
+        "merchant_treatments",
+        "owner_credentials",
+        "sessions",
+        "source_documents",
+        "statements",
+        "transactions"
+      ],
+      "spike_rows": 1,
+      "migrate_ms": 11651,
+      "sqlite_version": "3.39.0",
+      "db_file_existed_before": false,
+      "files_after": [
+        "finnicky.sqlite3"
+      ],
+      "db_bytes": 286720
+    },
+    "storage_estimate": {
+      "usage": 33441,
+      "quota": 10737451681
+    },
+    "persisted": false,
+    "persist_request": false,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+    "wall_ms": 76458,
+    "served": {
+      "requests": 26,
+      "bytes": 24638730
+    }
+  },
+  "asset_sizes": {
+    "files": 26,
+    "raw_bytes": 24638730,
+    "gzip_bytes": 17356468,
+    "brotli_bytes": 16047505,
+    "largest": [
+      [
+        "node_modules/pyodide/pyodide.asm.wasm",
+        9597892
+      ],
+      [
+        "build/wheels/pdfminer_six-20260107-py3-none-any.whl",
+        6592252
+      ],
+      [
+        "node_modules/pyodide/python_stdlib.zip",
+        2545550
+      ],
+      [
+        "build/pyodide-cache/sqlalchemy-2.0.48-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+        1984223
+      ],
+      [
+        "build/pyodide-cache/pydantic_core-2.41.5-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+        1310164
+      ],
+      [
+        "node_modules/pyodide/pyodide.asm.mjs",
+        1250259
+      ],
+      [
+        "build/pyodide-cache/pydantic-2.12.5-py3-none-any.whl",
+        463578
+      ],
+      [
+        "build/wheels/alembic-1.20.1-py3-none-any.whl",
+        270355
+      ]
+    ]
+  }
+}

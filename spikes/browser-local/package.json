@@ -1,0 +1,15 @@
+{
+  "name": "finnicky-spike-browser-local",
+  "private": true,
+  "description": "Feasibility spike: run the existing Python parser and migrations under Pyodide. Synthetic data only.",
+  "type": "module",
+  "scripts": {
+    "prepare-spike": "node prepare.mjs",
+    "node-parse": "node node-parse.mjs",
+    "browser": "node browser-run.mjs"
+  },
+  "dependencies": {
+    "pyodide": "314.0.8",
+    "playwright": "1.65.2"
+  }
+}
