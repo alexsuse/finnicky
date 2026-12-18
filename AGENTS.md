@@ -44,6 +44,8 @@ Read `docs/product-spec.md`, `docs/architecture.md`, and your issue in
 ## Verification
 - Backend: `python -m pytest` and `ruff check .` from `backend`.
 - Frontend: `pnpm typecheck` and `pnpm build` from `frontend`.
+- End-to-end: `pnpm exec playwright test` from `frontend`; set `FINNICKY_E2E_PORT` to a
+  free port when 8765 is taken by another checkout.
 - Regenerate API artifacts with `python scripts/export_contracts.py` from the root
   and `pnpm generate:api` from `frontend` after API changes.
 - Test financial behavior against independently specified fixture expectations.

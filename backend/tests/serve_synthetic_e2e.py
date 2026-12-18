@@ -1,5 +1,6 @@
 """Start an isolated loopback server for the Playwright acceptance test."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,7 +29,8 @@ def main():
             with Session(engine) as db:
                 set_owner_password(db, "synthetic-browser-test-password")
             app = create_app(engine, import_config=(inbox, root / "archive", "synthetic-e2e"))
-            uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False)
+            port = int(os.environ.get("FINNICKY_E2E_PORT", "8765"))
+            uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)
         finally:
             engine.dispose()
 
