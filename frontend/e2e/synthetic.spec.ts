@@ -7,9 +7,17 @@ test('owner uploads a synthetic bill, edits it, and signs out', async ({ page })
   await page.getByRole('button', { name: 'Importar faturas' }).click();
   // The synthetic server also configures an inbox, so the scan action is offered too.
   await expect(page.getByRole('button', { name: 'Verificar pasta de faturas' })).toBeVisible();
+  // With nothing selected the upload is disabled and secondary; selecting a file
+  // promotes it to the primary action.
+  const importButton = page.getByRole('button', { name: 'Importar PDF selecionado' });
+  await expect(importButton).toBeDisabled();
+  await expect(importButton).not.toHaveClass(/\bprimary-button\b/);
   await page.getByLabel('Arquivos PDF das faturas')
     .setInputFiles('../backend/tests/fixtures/synthetic/layout-exercise.pdf');
-  await page.getByRole('button', { name: 'Importar PDF selecionado' }).click();
+  await expect(importButton).toBeEnabled();
+  await expect(importButton).toHaveClass(/\bprimary-button\b/);
+  await expect(importButton).toHaveCSS('background-color', 'rgb(22, 63, 56)');
+  await importButton.click();
   const uploaded = page.getByRole('region', { name: 'Resultado do envio' });
   await expect(uploaded.getByText('layout-exercise.pdf')).toBeVisible();
   await expect(uploaded.getByText('Aceita', { exact: false })).toBeVisible();

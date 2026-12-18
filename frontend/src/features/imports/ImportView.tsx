@@ -64,7 +64,10 @@ function ImportFiles({ files, openMonth }: {
           : file.report_month ? [file.report_month] : [];
         return (
           <li key={`${file.source_document_id ?? file.filename}-${index}`}>
-            <strong>{file.filename}</strong> · {labels[file.status]}
+            <strong>{file.filename}</strong>{' '}
+            <span className={`import-status import-status-${file.status}`}>
+              {labels[file.status]}
+            </span>
             {kind && <> · {kindLabels[kind]}</>}
             {months.length > 0 && (
               <span className="month-links">
@@ -82,7 +85,7 @@ function ImportFiles({ files, openMonth }: {
               </a></p>
             )}
             {file.warnings.length > 0 && (
-              <ul>{file.warnings.map((warning, index) => (
+              <ul className="import-warnings" aria-label="Avisos">{file.warnings.map((warning, index) => (
                 <li key={index}>
                   {warning.source_page && `Página ${warning.source_page} · `}
                   {warning.message}
@@ -175,12 +178,17 @@ function UploadSection({ capabilities, openMonth, onImported }: {
           aria-describedby={`${inputId}-hint`}
           onChange={(event) => setSelected(Array.from(event.currentTarget.files ?? []))}
         />
-        <p id={`${inputId}-hint`}>
+        <p id={`${inputId}-hint`} className="muted">
           Até {megabytes(capabilities.max_file_bytes)} e {capabilities.max_pages} páginas por arquivo.
           Extratos da conta corrente em OFX exportados pelo banco também são aceitos.
           Os arquivos ficam guardados no arquivo local.
         </p>
-        <button type="submit" disabled={selected.length === 0 || upload.isPending}>
+        {/* The upload is the next step once files are chosen: show it as the primary action. */}
+        <button
+          type="submit"
+          className={selected.length > 0 ? 'primary-button' : undefined}
+          disabled={selected.length === 0 || upload.isPending}
+        >
           {upload.isPending
             ? 'Importando…'
             : selected.length > 1
@@ -194,7 +202,7 @@ function UploadSection({ capabilities, openMonth, onImported }: {
         <p role="status">Importando arquivo {progress.current} de {progress.total}…</p>
       )}
       {failures.length > 0 && (
-        <ul role="alert" aria-label="Erros de envio">
+        <ul role="alert" aria-label="Erros de envio" className="import-errors">
           {failures.map((outcome, index) => (
             <li key={`${outcome.name}-${index}`}>
               <strong>{outcome.name}</strong>: {outcome.error
