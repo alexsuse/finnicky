@@ -31,6 +31,7 @@ from app.storage.models import (
     MerchantCategory,
     MerchantTreatment,
     SourceDocument,
+    Statement,
     Transaction,
 )
 
@@ -648,3 +649,127 @@ def test_history_follows_merchant_treatment_rules(client):
     assert _point_totals(nov) == (
         "missing", None, "available", 30000, 500000, "partial", 30000, 500000, 470000)
     assert _combined_categories(nov) == {"unassigned": 30000}
+
+
+# --- History window and category series ---
+# Hand-calculated from ledger.json and the OFX rows above. Card categories (due month):
+# Oct groceries 80.00 (Mercado), transport 20.00; Dec groceries 100.00 - 20.00 refund = 80.00,
+# transport 60.00, shopping 30.00 + 30.00, services 200.00, tax 7.00, fees 5.00. Every bank
+# row is "unassigned" until reclassified: Nov expenses 732.00, Dec 89.90 (with the bill).
+
+CATEGORY_KEYS = ("category_card_centavos", "category_bank_centavos", "category_spending_centavos")
+
+
+def _range(client) -> dict:
+    resp = client.get("/api/months/range")
+    assert resp.status_code == 200
+    return resp.json()
+
+
+def _category_series(client, category_id, start="2026-10", end="2027-01") -> dict:
+    resp = client.get("/api/months", params={
+        "from_month": start, "to_month": end, "category_id": category_id})
+    assert resp.status_code == 200
+    return {p["month"]: tuple(p[key] for key in CATEGORY_KEYS) for p in resp.json()["months"]}
+
+
+def _login(engine) -> TestClient:
+    client = TestClient(create_app(engine))
+    resp = client.post("/api/auth/login", json={"password": PASSWORD})
+    client.headers["X-CSRF-Token"] = resp.json()["csrf_token"]
+    return client
+
+
+def test_history_range_spans_card_bills_and_bank_statements(client):
+    # Accepted bills: Oct and Dec (the Nov bill needs review); statement: Nov-Dec.
+    assert _range(client) == {"first_month": "2026-10", "last_month": "2026-12",
+                              "max_months": 120}
+
+
+def test_history_range_extends_to_a_later_statement_period(client, engine):
+    with Session(engine) as db, db.begin():
+        _source_document(db, "doc-overlap", "c")
+        db.flush()
+        db.add(BankStatement(
+            id="bs-overlap", bank_account_id="ba-synthetic", source_document_id="doc-overlap",
+            raw_period_start="20261201000000[-03:EST]", raw_period_end="20270110000000[-03:EST]",
+            period_start=date(2026, 12, 1), period_end=date(2027, 1, 10),
+            status="accepted", new_row_count=0,
+        ))
+    assert _range(client)["last_month"] == "2027-01"
+
+
+def test_history_range_ignores_statements_under_review(engine):
+    seed_bank(engine)
+    with Session(engine) as db, db.begin():
+        for statement in db.scalars(select(Statement)):
+            statement.status = "needs_review"
+    client = _login(engine)
+    assert _range(client) == {"first_month": "2026-11", "last_month": "2026-12",
+                              "max_months": 120}
+    with Session(engine) as db, db.begin():
+        db.get(BankStatement, "bs-main").status = "needs_review"
+    assert _range(client) == {"first_month": None, "last_month": None, "max_months": 120}
+
+
+def test_history_range_keeps_missing_months_inside_the_window(engine):
+    # Card bills only: Oct and Dec accepted; November's bill needs review.
+    client = _login(engine)
+    window = _range(client)
+    assert (window["first_month"], window["last_month"]) == ("2026-10", "2026-12")
+    months = _history(client, window["first_month"], window["last_month"])
+    assert [(m, p["combined_status"], p["combined_spending_centavos"])
+            for m, p in months.items()] == [
+        ("2026-10", "partial", 10000), ("2026-11", "missing", None),
+        ("2026-12", "partial", 41200)]
+
+
+def test_history_range_requires_a_session(engine):
+    assert TestClient(create_app(engine)).get("/api/months/range").status_code == 401
+
+
+def test_history_category_series_combines_card_and_bank(client):
+    # (card, bank, combined); null where that source has no bill or statement.
+    assert _category_series(client, "groceries") == {
+        "2026-10": (8000, None, 8000),
+        "2026-11": (None, 0, 0),
+        "2026-12": (8000, 0, 8000),
+        "2027-01": (None, None, None),
+    }
+    assert _category_series(client, "unassigned") == {
+        "2026-10": (0, None, 0),
+        "2026-11": (None, 73200, 73200),
+        "2026-12": (0, 8990, 8990),
+        "2027-01": (None, None, None),
+    }
+    # The pharmacy PIX joins Mercado: December groceries = card 80.00 + bank 89.90.
+    assert _classify(client, merchant_key="sintetico pix farmacia exemplo",
+                     category_id="groceries").status_code == 200
+    series = _category_series(client, "groceries", "2026-12", "2026-12")
+    assert series == {"2026-12": (8000, 8990, 16990)}
+    assert _category_series(client, "unassigned", "2026-12", "2026-12") == {
+        "2026-12": (0, 0, 0)}
+
+
+def test_history_category_series_add_up_to_the_month(client):
+    categories = [c["id"] for c in client.get("/api/categories").json()["categories"]]
+    totals = _history(client)
+    for month, point in totals.items():
+        parts = [_category_series(client, cid, month, month)[month] for cid in categories]
+        if point["combined_status"] == "missing":
+            assert all(part == (None, None, None) for part in parts)
+            continue
+        assert sum(part[2] for part in parts) == point["combined_spending_centavos"]
+
+
+def test_history_category_echo_and_validation(client):
+    body = client.get("/api/months", params={
+        "from_month": "2026-12", "to_month": "2026-12", "category_id": "groceries"}).json()
+    assert (body["category_id"], body["category"]) == ("groceries", "Mercado")
+    plain = client.get("/api/months", params={"from_month": "2026-12", "to_month": "2026-12"})
+    point = plain.json()["months"][0]
+    assert plain.json()["category_id"] is None
+    assert all(point[key] is None for key in CATEGORY_KEYS)
+    unknown = client.get("/api/months", params={
+        "from_month": "2026-12", "to_month": "2026-12", "category_id": "no-such-category"})
+    assert unknown.status_code == 422

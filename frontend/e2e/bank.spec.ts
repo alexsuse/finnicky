@@ -131,16 +131,29 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
     .toHaveText(/^Aplicado a \d+ lançamentos do cartão em 2 estabelecimentos\.$/);
 
   // History: card bills by due month, account rows by posting month, same totals as the
-  // Visão geral. Only the December bill and the Nov-Dec statement exist in this database.
+  // Visão geral. Only the December bill and the Nov-Dec statement exist in this database,
+  // so the default window is November..December (first to last month with data).
   // November: account expenses 150 + 150 + 432 = 732.00, income 5000.00, net 4268.00.
   // December: 412.00 + 89.90 = 501.90, income 20.00, net -481.90.
   await page.getByRole('button', { name: 'Histórico mensal' }).click();
-  const historyRows = page.getByRole('region', { name: 'Meses do período', exact: true })
-    .getByRole('row');
-  await expect(historyRows).toHaveCount(4); // header + October..December
+  const historyPeriod = page.getByRole('region', { name: 'Período do histórico' });
+  await expect(historyPeriod.getByLabel('De')).toHaveValue('2026-11');
+  await expect(historyPeriod.getByLabel('Até')).toHaveValue('2026-12');
+  await expect(historyPeriod.getByRole('combobox', { name: 'Origem' }))
+    .toHaveValue('combined');
+  const historyTable = page.getByRole('region', { name: 'Meses do período' });
+  const historyRows = historyTable.getByRole('row');
+  await expect(historyRows).toHaveCount(3); // header + November, December
+
+  // A month without a bill or statement is labelled, never zero.
+  await historyPeriod.getByLabel('De').fill('2026-10');
+  await expect(historyRows).toHaveCount(4);
   const october = historyRows.filter({ hasText: 'outubro de 2026' });
   await expect(october).toContainText('Sem fatura nem extrato');
   await expect(october).not.toContainText('R$');
+  await historyPeriod.getByRole('button', { name: 'Todo o período' }).click();
+  await expect(historyPeriod.getByLabel('De')).toHaveValue('2026-11');
+  await expect(historyRows).toHaveCount(3);
   const november = historyRows.filter({ hasText: 'novembro de 2026' });
   await expect(november).toContainText('Sem fatura aceita');
   await expect(november).toContainText('R$ 732,00');
@@ -171,6 +184,39 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await expect(historyCategories.locator('.amount-row')).toHaveText(['Sem categoriaR$ 732,00']);
   await expect(page.getByRole('region', { name: 'Por cartão', exact: true }))
     .toContainText('Sem fatura aceita neste mês.');
+
+  // Category series across the window. "Investimentos sintéticos" holds the Mercado
+  // Exemplo card rows (December bill: 100.00 - 20.00 refund = 80.00) and the CDB
+  // application, a transfer, so the account adds nothing: Nov 0.00, Dec 80.00.
+  await historyPeriod.getByRole('combobox', { name: 'Categoria' })
+    .selectOption({ label: 'Investimentos sintéticos' });
+  await expect(page.getByRole('heading', { name: 'Evolução dos gastos: Investimentos sintéticos' }))
+    .toBeVisible();
+  await expect(historyTable.getByRole('columnheader'))
+    .toHaveText(['Mês', 'Cartões', 'Despesas da conta', 'Total da categoria']);
+  const categoryNov = historyRows.filter({ hasText: 'novembro de 2026' });
+  await expect(categoryNov.getByRole('cell')).toHaveText(['Sem fatura aceita', 'R$ 0,00', /^R\$\s0,00/]);
+  const categoryDec = historyRows.filter({ hasText: 'dezembro de 2026' });
+  await expect(categoryDec.getByRole('cell')).toHaveText(['R$ 80,00', 'R$ 0,00', 'R$ 80,00']);
+
+  // Account-only, uncategorized: every November expense (732.00) and the December pharmacy
+  // purchase (89.90); the 432.00 debit of December pays the bill and does not count.
+  await historyPeriod.getByRole('combobox', { name: 'Origem' }).selectOption({ label: 'Só conta' });
+  await historyPeriod.getByRole('combobox', { name: 'Categoria' })
+    .selectOption({ label: 'Sem categoria' });
+  await expect(historyTable.getByRole('columnheader')).toHaveText(['Mês', 'Despesas da conta']);
+  await expect(categoryNov.getByRole('cell')).toHaveText(['R$ 732,00']);
+  await expect(categoryDec.getByRole('cell')).toHaveText(['R$ 89,90']);
+
+  // Card-only, all categories: the December bill (412.00); November has none.
+  await historyPeriod.getByRole('combobox', { name: 'Origem' }).selectOption({ label: 'Só cartões' });
+  await historyPeriod.getByRole('combobox', { name: 'Categoria' })
+    .selectOption({ label: 'Todas as categorias' });
+  await expect(historyTable.getByRole('columnheader')).toHaveText(['Mês', 'Cartões']);
+  await expect(categoryNov.getByRole('cell')).toHaveText(['Sem fatura aceita']);
+  await expect(categoryDec.getByRole('cell')).toHaveText(['R$ 412,00']);
+  await historyPeriod.getByRole('combobox', { name: 'Origem' })
+    .selectOption({ label: 'Cartões e conta' });
 
   // Account expenses open the statement of that posting month.
   await november.getByRole('button', { name: /^Despesas da conta em novembro de 2026/ }).click();

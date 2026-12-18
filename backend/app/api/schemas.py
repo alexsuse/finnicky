@@ -81,11 +81,29 @@ class MonthPoint(BaseModel):
     income_centavos: int | None  # Bank income (0 if only the card bill exists).
     net_centavos: int | None  # income - combined spending.
     combined_categories: list[Breakdown]  # Card spending + bank expenses.
+    # Only with ?category_id=: that category's card spending (null without a bill), bank
+    # expenses (null without a statement) and their sum (null only when both are missing).
+    category_card_centavos: int | None = None
+    category_bank_centavos: int | None = None
+    category_spending_centavos: int | None = None
 
 
 class MonthlyHistory(BaseModel):
     currency: Literal["BRL"] = "BRL"
+    category_id: str | None = None  # Echo of ?category_id=; null for all categories.
+    category: str | None = None  # That category's name.
     months: list[MonthPoint]
+
+
+class HistoryRange(BaseModel):
+    """Months with any accepted card bill (due month) or bank statement (posting month).
+
+    Null when nothing has been accepted. ``max_months`` is GET /api/months's range limit.
+    """
+
+    first_month: str | None
+    last_month: str | None
+    max_months: int
 
 
 class CategoryUpdateRequest(BaseModel):

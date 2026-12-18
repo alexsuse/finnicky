@@ -371,6 +371,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/months/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History Months Range */
+        get: operations["history_months_range_api_months_range_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/months": {
         parameters: {
             query?: never;
@@ -737,6 +754,20 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
         };
+        /**
+         * HistoryRange
+         * @description Months with any accepted card bill (due month) or bank statement (posting month).
+         *
+         *     Null when nothing has been accepted. ``max_months`` is GET /api/months's range limit.
+         */
+        HistoryRange: {
+            /** First Month */
+            first_month: string | null;
+            /** Last Month */
+            last_month: string | null;
+            /** Max Months */
+            max_months: number;
+        };
         /** ImportCapabilities */
         ImportCapabilities: {
             /** Folder Scan */
@@ -977,6 +1008,12 @@ export interface components {
             net_centavos: number | null;
             /** Combined Categories */
             combined_categories: components["schemas"]["Breakdown"][];
+            /** Category Card Centavos */
+            category_card_centavos?: number | null;
+            /** Category Bank Centavos */
+            category_bank_centavos?: number | null;
+            /** Category Spending Centavos */
+            category_spending_centavos?: number | null;
         };
         /** MonthlyDetail */
         MonthlyDetail: {
@@ -1013,6 +1050,10 @@ export interface components {
              * @constant
              */
             currency: "BRL";
+            /** Category Id */
+            category_id?: string | null;
+            /** Category */
+            category?: string | null;
             /** Months */
             months: components["schemas"]["MonthPoint"][];
         };
@@ -2224,11 +2265,59 @@ export interface operations {
             };
         };
     };
+    history_months_range_api_months_range_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryRange"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     history_api_months_get: {
         parameters: {
             query?: {
                 from_month?: string;
                 to_month?: string;
+                category_id?: string | null;
             };
             header?: never;
             path?: never;

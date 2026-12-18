@@ -1373,6 +1373,54 @@
         }
       }
     },
+    "/api/months/range": {
+      "get": {
+        "summary": "History Months Range",
+        "operationId": "history_months_range_api_months_range_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/months": {
       "get": {
         "summary": "History",
@@ -1398,6 +1446,22 @@
               "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "default": "2026-12",
               "title": "To Month"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
             }
           }
         ],
@@ -2491,6 +2555,44 @@
         ],
         "title": "ErrorResponse"
       },
+      "HistoryRange": {
+        "properties": {
+          "first_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Month"
+          },
+          "last_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Month"
+          },
+          "max_months": {
+            "type": "integer",
+            "title": "Max Months"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_month",
+          "last_month",
+          "max_months"
+        ],
+        "title": "HistoryRange",
+        "description": "Months with any accepted card bill (due month) or bank statement (posting month).\n\nNull when nothing has been accepted. ``max_months`` is GET /api/months's range limit."
+      },
       "ImportCapabilities": {
         "properties": {
           "folder_scan": {
@@ -3192,6 +3294,39 @@
             },
             "type": "array",
             "title": "Combined Categories"
+          },
+          "category_card_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Card Centavos"
+          },
+          "category_bank_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Bank Centavos"
+          },
+          "category_spending_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Spending Centavos"
           }
         },
         "type": "object",
@@ -3293,6 +3428,28 @@
             "const": "BRL",
             "title": "Currency",
             "default": "BRL"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
           },
           "months": {
             "items": {

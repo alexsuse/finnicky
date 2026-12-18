@@ -240,14 +240,37 @@ def combined_totals(
     )
 
 
-def history_point(db: Session, month: str) -> MonthPoint:
-    """One month of GET /api/months: card-only fields plus bank and combined totals."""
+def _category_amount(part: MonthlyDetail | BankMonthDetail | None, category_id: str) -> int | None:
+    """A category's spending in one unfiltered month report; null when the source is missing."""
+    if part is None:
+        return None
+    return sum(item.amount_centavos for item in part.categories if item.id == category_id)
+
+
+def history_point(db: Session, month: str, category_id: str | None = None) -> MonthPoint:
+    """One month of GET /api/months: card-only fields plus bank and combined totals.
+
+    With ``category_id``, also that category's card spending, bank expenses and their sum,
+    from the same unfiltered reports, so the category amounts add up to the month's.
+    """
     card = card_month_detail(db, month)
     bank = bank_month(db, month)
     totals = combined_totals(card, bank)
     sources = (card is not None) + (bank is not None)
     any_source = sources > 0
+    category: dict[str, int | None] = {}
+    if category_id is not None:
+        card_part = _category_amount(card, category_id)
+        bank_part = _category_amount(bank, category_id)
+        category = {
+            "category_card_centavos": card_part,
+            "category_bank_centavos": bank_part,
+            "category_spending_centavos": (
+                (card_part or 0) + (bank_part or 0) if any_source else None
+            ),
+        }
     return MonthPoint(
+        **category,
         month=month,
         status="available" if card else "missing",
         spending_centavos=totals.card_spending,
@@ -264,6 +287,34 @@ def history_point(db: Session, month: str) -> MonthPoint:
         net_centavos=totals.net if any_source else None,
         combined_categories=totals.categories,
     )
+
+
+def _month_of(value: date | None) -> str | None:
+    return value.strftime("%Y-%m") if value else None
+
+
+def history_range(db: Session) -> tuple[str | None, str | None]:
+    """First and last month with any accepted card bill or accepted bank statement.
+
+    Card bills count in their due month; a bank statement counts in every month its period
+    covers and in the posting month of its rows, as in GET /api/bank/months/{month}.
+    """
+    card_first, card_last = db.execute(
+        select(func.min(Statement.month), func.max(Statement.month))
+        .where(Statement.status == ACCEPTED)
+    ).one()
+    period_first, period_last = db.execute(
+        select(func.min(BankStatement.period_start), func.max(BankStatement.period_end))
+        .where(BankStatement.status == ACCEPTED)
+    ).one()
+    rows_first, rows_last = db.execute(
+        select(func.min(BankTransaction.month), func.max(BankTransaction.month))
+        .join(BankStatement, BankTransaction.bank_statement_id == BankStatement.id)
+        .where(BankStatement.status == ACCEPTED)
+    ).one()
+    firsts = [m for m in (card_first, _month_of(period_first), rows_first) if m]
+    lasts = [m for m in (card_last, _month_of(period_last), rows_last) if m]
+    return (min(firsts) if firsts else None, max(lasts) if lasts else None)
 
 
 def combined_month(db: Session, month: str) -> CombinedMonth | None:

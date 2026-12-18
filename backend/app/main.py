@@ -14,14 +14,16 @@ from app.api.bank import router as bank_router
 from app.api.finance import router as finance_router
 from app.api.imports import ImportConfig
 from app.api.imports import router as imports_router
-from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory
+from app.api.schemas import ErrorResponse, HistoryRange, MonthlyDetail, MonthlyHistory
 from app.auth.rate_limit import LoginRateLimiter
 from app.auth.security import require_session
-from app.finance.bank import history_point
+from app.finance.bank import history_point, history_range
 from app.reporting.service import detail
 from app.storage.database import DEMO_PATH, make_engine
+from app.storage.models import Category
 
 Month = Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+MAX_HISTORY_MONTHS = 120
 
 
 def create_app(engine=None, *, import_config=None):
@@ -91,21 +93,42 @@ def create_app(engine=None, *, import_config=None):
     def health() -> dict[str, str]:
         return {"status": "ok", "mode": "import" if import_config else "synthetic-demo"}
 
+    @app.get(
+        "/api/months/range",
+        response_model=HistoryRange,
+        dependencies=[Depends(require_session)],
+    )
+    def history_months_range():
+        with Session(database) as session:
+            first, last = history_range(session)
+        return HistoryRange(first_month=first, last_month=last, max_months=MAX_HISTORY_MONTHS)
+
     @app.get("/api/months", response_model=MonthlyHistory, dependencies=[Depends(require_session)])
-    def history(from_month: Month = "2026-10", to_month: Month = "2026-12"):
+    def history(
+        from_month: Month = "2026-10", to_month: Month = "2026-12",
+        category_id: str | None = None,
+    ):
         def ordinal(value):
             year, month = map(int, value.split("-"))
             return year * 12 + month - 1
 
         start, end = ordinal(from_month), ordinal(to_month)
-        if start > end or end - start >= 120:
-            raise HTTPException(400, "Use an ordered range of at most 120 months")
+        if start > end or end - start >= MAX_HISTORY_MONTHS:
+            raise HTTPException(
+                400, f"Use an ordered range of at most {MAX_HISTORY_MONTHS} months"
+            )
         with Session(database) as session:
+            category_name = None
+            if category_id is not None:
+                category = session.get(Category, category_id)
+                if category is None:
+                    raise HTTPException(422, "Unknown category")
+                category_name = category.name
             points = [
-                history_point(session, f"{index // 12:04}-{index % 12 + 1:02}")
+                history_point(session, f"{index // 12:04}-{index % 12 + 1:02}", category_id)
                 for index in range(start, end + 1)
             ]
-        return MonthlyHistory(months=points)
+        return MonthlyHistory(category_id=category_id, category=category_name, months=points)
 
     @app.get(
         "/api/months/{month}",
