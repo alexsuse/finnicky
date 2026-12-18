@@ -1,5 +1,6 @@
 """Browser upload imports (ING-03), exercised only with synthetic PDFs."""
 
+import io
 from pathlib import Path
 from urllib.parse import quote
 
@@ -252,3 +253,28 @@ def test_environment_import_mode_without_inbox(engine, tmp_path, monkeypatch):
     monkeypatch.delenv("FINNICKY_ARCHIVE")
     with pytest.raises(RuntimeError, match="together"):
         create_app(engine)
+
+
+def test_image_only_pdf_fails_with_no_text_layer_and_text_pdf_with_parse_error(inboxless):
+    from reportlab.pdfgen.canvas import Canvas
+
+    client, headers = inboxless
+
+    def synthetic_pdf(draw) -> bytes:
+        buffer = io.BytesIO()
+        pdf = Canvas(buffer)
+        draw(pdf)
+        pdf.save()
+        return buffer.getvalue()
+
+    image_only = synthetic_pdf(lambda pdf: pdf.rect(72, 600, 300, 120, fill=1))
+    unsupported = synthetic_pdf(
+        lambda pdf: pdf.drawString(36, 750, "SYNTHETIC TEST DATA - Unsupported layout")
+    )
+
+    for payload, code in ((image_only, "no_text_layer"), (unsupported, "parse_error")):
+        [row] = _upload(client, headers, payload).json()["files"]
+        assert row["status"] == "failed"
+        assert [w["code"] for w in row["warnings"]] == [code]
+        [again] = _upload(client, headers, payload).json()["files"]
+        assert again["status"] == "failed"

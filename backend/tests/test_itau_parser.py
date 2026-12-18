@@ -263,3 +263,21 @@ def test_unlabelled_original_amount_lines_and_iof_reversal() -> None:
     assert reversal.original_amount_text is None
     assert reversal.conversion_rate_text == "R$5,45"
     assert draft.warnings == []
+
+
+def _synthetic_image_only_pdf() -> bytes:
+    """SYNTHETIC: two pages of drawn shapes and no text, like a scan or image print."""
+    buffer = io.BytesIO()
+    pdf = Canvas(buffer, pagesize=A4)
+    for _ in range(2):
+        pdf.rect(72, 600, 300, 120, fill=1)
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def test_pdf_without_text_layer_is_reported_as_such() -> None:
+    from app.imports.adapters.itau.parser import NoTextLayerError
+
+    with pytest.raises(NoTextLayerError):
+        parse_itau_pdf_bytes(_synthetic_image_only_pdf(), source_key="synthetic-image.pdf")

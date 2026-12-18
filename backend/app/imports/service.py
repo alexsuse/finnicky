@@ -17,7 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.finance.merchants import merchant_key
-from app.imports.adapters.itau.parser import parse_itau_pdf_bytes
+from app.imports.adapters.itau.parser import NoTextLayerError, parse_itau_pdf_bytes
 from app.imports.archive import store_immutable_pdf
 from app.imports.contracts import BillImportDraft
 from app.imports.ofx.matching import match_card_payments_safely
@@ -570,7 +570,12 @@ def import_pdf_bytes(
         draft = parse_itau_pdf_bytes(
             data, source_key=filename, account_source_key=account_source_key
         )
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, NoTextLayerError):
+            code = "no_text_layer"
+            message = "PDF has no readable text (scanned or printed as an image)"
+        else:
+            code, message = "parse_error", "Failed to parse PDF statement"
         if existing_doc is not None:
             with Session(engine) as session, session.begin():
                 _mark_retry_attempted(session, existing_doc.id)
@@ -578,20 +583,14 @@ def import_pdf_bytes(
                     session,
                     run_id=run_id,
                     filename=filename,
-                    code="parse_error",
-                    message="Failed to parse PDF statement",
+                    code=code,
+                    message=message,
                     sha256=sha256,
                     source_document_id=existing_doc.id,
                 )
             return
         doc_id = str(uuid4())
-        warnings = [
-            {
-                "code": "parse_error",
-                "message": "Failed to parse PDF statement",
-                "source_page": None,
-            }
-        ]
+        warnings = [{"code": code, "message": message, "source_page": None}]
         with Session(engine) as session, session.begin():
             session.add(
                 SourceDocument(
@@ -619,7 +618,7 @@ def import_pdf_bytes(
                     sha256=sha256,
                     status="failed",
                     warnings_json=json.dumps(warnings),
-                    message="Failed to parse PDF statement",
+                    message=message,
                 )
             )
         return

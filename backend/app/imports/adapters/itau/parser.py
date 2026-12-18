@@ -19,6 +19,11 @@ from app.imports.contracts import (
     DraftWarning,
 )
 
+
+class NoTextLayerError(ValueError):
+    """The PDF has no extractable text: a scan or an image print. OCR is not supported."""
+
+
 _DUE_DATE_RE = re.compile(r"vencimento\s*:\s*(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
 _PREV_BALANCE_RE = re.compile(r"saldo\s+anterior\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE)
 _PAYMENTS_RE = re.compile(r"pagamentos?\s*:\s*(-?\d[\d.]*,\d{2})", re.IGNORECASE)
@@ -148,6 +153,8 @@ def parse_itau_pdf_bytes(
             if idx == 1:
                 compact_summary = _compact_summary(page_lines)
             lines.extend(page_lines)
+        if not any(page.chars for page in pdf.pages):
+            raise NoTextLayerError("PDF has no text layer")
 
     due_date: date | None = None
     amount_due_centavos: int | None = None

@@ -156,8 +156,8 @@ flow that works through the merchant queue with progress. Import view accepts OF
   non-bill PDF excluded at the owner's request) packed with a baseline; all 5 accepted with
   no warnings, each bill's baseline amount due equals its printed total. Run with
   `FINNICKY_PRIVATE_TESTS=1 python -m pytest tests/test_private_fixtures.py`: 6 passed;
-  without the opt-in it skips. Follow-up: image-only PDFs fail as `Missing statement due
-  date`; a clearer `no_text_layer` failure would help.
+  without the opt-in it skips. Image-only PDFs (scans, "Print to PDF" images) now fail
+  with `no_text_layer` instead of a generic `parse_error`; checked on the excluded file.
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.
