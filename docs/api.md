@@ -92,6 +92,26 @@ unconfirmed printed names by the corresponding card ID.
   purchase date come last, raw date preserved. Amounts are signed from the owner's side
   (negative = money out) and `effect` is spending, income or excluded (transfers and the
   bank debit that pays a bill), so spending rows sum to -spending and income rows to income.
+  Each row carries `month`, its reporting month (the bill's due month or the posting month).
+- GET /api/overview?from_month=YYYY-MM&to_month=YYYY-MM (PER-01, D23): the combined month
+  over an inclusive range of months (`CombinedPeriod`). Totals and categories are the sums
+  over the months that have each source, so a one-month period equals
+  GET /api/overview/{month}. `months` gives each month's status (complete, partial,
+  missing), card spending, bank expense and income (null when missing) and bank coverage
+  (full, partial, missing); `missing_card_months`, `missing_bank_months` and
+  `partial_bank_months` list the gaps, which are never counted as zero. `bills` lists the
+  bills due in the period with their amount due (never summed: carried balances repeat)
+  and linked payment; `payments` lists card payments posted in the period, whose bill may
+  be due outside it (`bill_in_period`). `unreviewed_merchants` counts distinct merchants.
+  `transactions` is each month's timeline in month order; for more than 12 months it is
+  null and `transactions_omitted` is true. 400 for a reversed range or one over 120
+  months; 404 when every month is missing.
+- GET /api/bank?from_month=YYYY-MM&to_month=YYYY-MM (PER-01, D23): checking-account rows
+  posted in an inclusive range (`BankPeriod`), built from the month reports: per-month
+  coverage and totals (null when no statement covers the month), `missing_months`,
+  `partial_months`, the covering statements, summed totals and categories, and the rows of
+  every month in order. `category_id` and `treatment` narrow the rows only. 400 as above;
+  404 when no month has a statement.
 - GET /api/categorization/merchants?status=pending|all&limit=N (RPT-02): merchants across
   card and bank rows ordered by total absolute amount, each with sources, count, current
   category, bank treatment, and whether an owner rule exists.

@@ -76,7 +76,7 @@ def test_baseline_harness_on_synthetic_documents(tmp_path):
 
     assert {f["status"] for f in observed["files"].values()} == {"accepted"}
     assert set(observed["reupload"].values()) == {"duplicate"}
-    _check_invariants(observed)
+    assert _check_invariants(observed) == []
     assert pb.mismatched_paths(json.loads(json.dumps(expectations)), pb.expectations_from(
         observed, order
     )) == []
@@ -117,6 +117,28 @@ def _check_invariants(observed: dict) -> list[str]:
             failures.append(f"{month}: integrated rows miss card or bank rows")
         if not rows["ordered"]:
             failures.append(f"{month}: integrated rows out of date order")
+    failures += _check_period(observed)
+    return failures
+
+
+def _check_period(observed: dict) -> list[str]:
+    """The imported range as one period equals the sum of its months (D23)."""
+    months, period = observed["months"], observed.get("period", {})
+    if not months:
+        return []
+    if period.get("overview_status") != 200 or period.get("bank_status") != 200:
+        return ["period: range request failed"]
+    failures = []
+    overview = period["overview"]
+    for key in ("card_spending_centavos", "bank_expense_centavos", "spending_centavos",
+                "income_centavos"):
+        if overview[key] != sum(e["overview"][key] or 0 for e in months.values()):
+            failures.append(f"period: overview {key} != sum of months")
+    if period["overview_category_sum_centavos"] != overview["spending_centavos"]:
+        failures.append("period: categories != spending")
+    for key in ("income_centavos", "expense_centavos"):
+        if period["bank"][key] != sum(e["bank"][key] for e in months.values()):
+            failures.append(f"period: bank {key} != sum of months")
     return failures
 
 

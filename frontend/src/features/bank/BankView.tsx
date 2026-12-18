@@ -4,6 +4,7 @@ import { get } from '../../api/client';
 import type { components } from '../../api/schema';
 import { BreakdownList } from '../../components/BreakdownList';
 import { money, monthLabel } from '../../components/format';
+import { type MonthRange, shortMonthLabel } from '../../components/period';
 import {
   type BankTreatment,
   formatDate,
@@ -12,35 +13,51 @@ import {
 } from './labels';
 
 type BankMonthDetail = components['schemas']['BankMonthDetail'];
+type BankPeriod = components['schemas']['BankPeriod'];
 type CategoriesResponse = components['schemas']['CategoriesResponse'];
 
-interface BankViewProps {
-  month: string;
+type BankViewProps = {
   /** Open a card bill's due month in the card month view. */
   openCardMonth: (month: string) => void;
-}
+  /** Open one month of the statement (from a period). */
+  openBankMonth: (month: string) => void;
+} & ({ month: string; period?: undefined } | { month?: undefined; period: MonthRange });
+
+const coverageLabels: Record<BankPeriod['months'][number]['coverage'], string> = {
+  full: 'Mês completo',
+  partial: 'Extrato parcial',
+  missing: 'Sem extrato',
+};
 
 const treatmentFilters = Object.entries(treatmentLabels) as [BankTreatment, string][];
 
-export function BankView({ month, openCardMonth }: BankViewProps) {
+export function BankView({ month, period, openCardMonth, openBankMonth }: BankViewProps) {
   const [category, setCategory] = useState('');
   const [treatment, setTreatment] = useState<BankTreatment | ''>('');
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: () => get<CategoriesResponse>('/api/categories'),
   });
+  // A month uses GET /api/bank/months/{month}; a period GET /api/bank (D23).
+  const scope = period ? `${period.from}:${period.to}` : month;
+  function url(params: URLSearchParams) {
+    if (!period) return `/api/bank/months/${month}?${params}`;
+    params.set('from_month', period.from);
+    params.set('to_month', period.to);
+    return `/api/bank?${params}`;
+  }
   const base = useQuery({
-    queryKey: ['bank-month', month],
-    queryFn: () => get<BankMonthDetail>(`/api/bank/months/${month}`),
+    queryKey: ['bank-month', scope],
+    queryFn: () => get<BankMonthDetail | BankPeriod>(url(new URLSearchParams())),
   });
   const hasFilters = Boolean(category || treatment);
   const filtered = useQuery({
-    queryKey: ['bank-month', month, category, treatment],
+    queryKey: ['bank-month', scope, category, treatment],
     queryFn: () => {
       const params = new URLSearchParams();
       if (category) params.set('category_id', category);
       if (treatment) params.set('treatment', treatment);
-      return get<BankMonthDetail>(`/api/bank/months/${month}?${params}`);
+      return get<BankMonthDetail | BankPeriod>(url(params));
     },
     enabled: hasFilters && base.isSuccess,
   });
@@ -49,7 +66,9 @@ export function BankView({ month, openCardMonth }: BankViewProps) {
   if (base.isError) {
     return (
       <p role="alert">
-        {missingMonthMessage(base.error, 'Nenhum extrato disponível para este mês.')}
+        {missingMonthMessage(base.error, period
+          ? 'Nenhum extrato disponível neste período.'
+          : 'Nenhum extrato disponível para este mês.')}
       </p>
     );
   }
@@ -58,9 +77,22 @@ export function BankView({ month, openCardMonth }: BankViewProps) {
   const data = query.data;
   // Totals always describe the whole month; filters narrow only the transaction list.
   const totals = base.data;
+  const periodData = 'months' in totals ? totals : null;
+  const unit = period ? 'período' : 'mês';
+  const gaps = periodData
+    ? [...periodData.missing_months, ...periodData.partial_months].sort()
+    : [];
 
   return (
     <>
+      {periodData && gaps.length > 0 && (
+        <aside className="period-warning" aria-label="Período incompleto">
+          <strong>Período incompleto.</strong> Os totais somam só os dias cobertos pelos
+          extratos:{' '}
+          {gaps.map((item) => `${shortMonthLabel(item)} (${
+            periodData.missing_months.includes(item) ? 'sem extrato' : 'parcial'})`).join(', ')}.
+        </aside>
+      )}
       <div className="tiles">
         <section aria-label="Entradas">
           <span>Entradas</span>
@@ -82,8 +114,8 @@ export function BankView({ month, openCardMonth }: BankViewProps) {
           <strong>{money(totals.card_payment_centavos)}</strong>
           <small>Os gastos já contam pela fatura do cartão.</small>
         </section>
-        <section aria-label="Saldo do mês">
-          <span>Saldo do mês</span>
+        <section aria-label={`Saldo do ${unit}`}>
+          <span>Saldo do {unit}</span>
           <strong className={totals.net_centavos >= 0 ? 'credit' : 'debit'}>
             {money(totals.net_centavos)}
           </strong>
@@ -93,9 +125,9 @@ export function BankView({ month, openCardMonth }: BankViewProps) {
 
       <div className="breakdowns">
         <BreakdownList title="Saídas por categoria" items={totals.categories}
-          emptyMessage="Nenhuma saída neste mês." />
-        <section aria-label="Extratos do mês">
-          <h2>Extratos do mês</h2>
+          emptyMessage={`Nenhuma saída neste ${unit}.`} />
+        <section aria-label={`Extratos do ${unit}`}>
+          <h2>Extratos do {unit}</h2>
           {totals.statements.map((statement) => (
             <div className="amount-row" key={statement.id}>
               <span>
@@ -117,6 +149,52 @@ export function BankView({ month, openCardMonth }: BankViewProps) {
           ))}
         </section>
       </div>
+
+      {periodData && (
+        <section aria-label="Mês a mês">
+          <h2>Mês a mês</h2>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Mês</th>
+                  <th scope="col">Cobertura</th>
+                  <th scope="col">Entradas</th>
+                  <th scope="col">Saídas</th>
+                  <th scope="col">Saldo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {periodData.months.map((item) => (
+                  <tr key={item.month}>
+                    <th scope="row">
+                      {item.coverage === 'missing' ? monthLabel(item.month) : (
+                        <button type="button" className="text-button"
+                          aria-label={`Abrir extrato de ${monthLabel(item.month)}`}
+                          onClick={() => openBankMonth(item.month)}>
+                          {monthLabel(item.month)}
+                        </button>
+                      )}
+                    </th>
+                    <td>
+                      <span className={`status-chip status-${item.coverage === 'full'
+                        ? 'complete' : item.coverage}`}>
+                        {coverageLabels[item.coverage]}
+                      </span>
+                    </td>
+                    <td className="credit">{item.income_centavos === null
+                      ? <span className="muted">—</span> : money(item.income_centavos)}</td>
+                    <td>{item.expense_centavos === null
+                      ? <span className="muted">—</span> : money(item.expense_centavos)}</td>
+                    <td>{item.net_centavos === null
+                      ? <span className="muted">—</span> : money(item.net_centavos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section aria-label="Lançamentos da conta">
         <h2>Lançamentos da conta</h2>

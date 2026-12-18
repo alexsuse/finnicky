@@ -889,6 +889,192 @@
         }
       }
     },
+    "/api/overview": {
+      "get": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Overview Period",
+        "description": "Card + bank over an inclusive range of months (D23).\n\n400 for a reversed range or one over 120 months; 404 when every month is missing.",
+        "operationId": "overview_period_api_overview_get",
+        "parameters": [
+          {
+            "name": "from_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "From Month"
+            }
+          },
+          {
+            "name": "to_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "To Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CombinedPeriod"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
+    "/api/bank": {
+      "get": {
+        "tags": [
+          "bank"
+        ],
+        "summary": "Bank Period",
+        "description": "Checking-account rows posted in an inclusive range of months (D23).\n\n400 for a reversed or too long range; 404 when no month has a statement or rows.",
+        "operationId": "bank_period_api_bank_get",
+        "parameters": [
+          {
+            "name": "from_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "From Month"
+            }
+          },
+          {
+            "name": "to_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "title": "To Month"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "treatment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "expense",
+                    "income",
+                    "transfer",
+                    "card_payment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Treatment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankPeriod"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/bank/months/{month}": {
       "get": {
         "tags": [
@@ -1693,6 +1879,168 @@
         "title": "BankMonthDetail",
         "description": "Checking-account rows posted in the month (D13). Amounts are positive totals."
       },
+      "BankPeriod": {
+        "properties": {
+          "from_month": {
+            "type": "string",
+            "title": "From Month"
+          },
+          "to_month": {
+            "type": "string",
+            "title": "To Month"
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL",
+            "title": "Currency",
+            "default": "BRL"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/BankPeriodMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "missing_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Months"
+          },
+          "partial_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Partial Months"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/BankStatementSummary"
+            },
+            "type": "array",
+            "title": "Statements"
+          },
+          "income_centavos": {
+            "type": "integer",
+            "title": "Income Centavos"
+          },
+          "expense_centavos": {
+            "type": "integer",
+            "title": "Expense Centavos"
+          },
+          "transfer_centavos": {
+            "type": "integer",
+            "title": "Transfer Centavos"
+          },
+          "card_payment_centavos": {
+            "type": "integer",
+            "title": "Card Payment Centavos"
+          },
+          "net_centavos": {
+            "type": "integer",
+            "title": "Net Centavos"
+          },
+          "filters_applied": {
+            "type": "boolean",
+            "title": "Filters Applied"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/BankTransactionView"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_month",
+          "to_month",
+          "months",
+          "missing_months",
+          "partial_months",
+          "statements",
+          "income_centavos",
+          "expense_centavos",
+          "transfer_centavos",
+          "card_payment_centavos",
+          "net_centavos",
+          "filters_applied",
+          "categories",
+          "transactions"
+        ],
+        "title": "BankPeriod",
+        "description": "Checking-account rows posted in an inclusive range of months (D13, D23).\n\nTotals are sums over the covered months. Filters narrow ``transactions`` only, as in\nGET /api/bank/months/{month}."
+      },
+      "BankPeriodMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial",
+              "missing"
+            ],
+            "title": "Coverage"
+          },
+          "income_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Centavos"
+          },
+          "expense_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Centavos"
+          },
+          "net_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Centavos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "coverage",
+          "income_centavos",
+          "expense_centavos",
+          "net_centavos"
+        ],
+        "title": "BankPeriodMonth"
+      },
       "BankStatementSummary": {
         "properties": {
           "id": {
@@ -2345,6 +2693,162 @@
         "title": "CombinedMonth",
         "description": "Card spending by due month plus bank expenses by posting month."
       },
+      "CombinedPeriod": {
+        "properties": {
+          "from_month": {
+            "type": "string",
+            "title": "From Month"
+          },
+          "to_month": {
+            "type": "string",
+            "title": "To Month"
+          },
+          "currency": {
+            "type": "string",
+            "const": "BRL",
+            "title": "Currency",
+            "default": "BRL"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodMonthView"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "missing_card_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Card Months"
+          },
+          "missing_bank_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Bank Months"
+          },
+          "partial_bank_months": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Partial Bank Months"
+          },
+          "card_spending_centavos": {
+            "type": "integer",
+            "title": "Card Spending Centavos"
+          },
+          "bank_expense_centavos": {
+            "type": "integer",
+            "title": "Bank Expense Centavos"
+          },
+          "bank_income_centavos": {
+            "type": "integer",
+            "title": "Bank Income Centavos"
+          },
+          "bank_transfer_centavos": {
+            "type": "integer",
+            "title": "Bank Transfer Centavos"
+          },
+          "card_payment_centavos": {
+            "type": "integer",
+            "title": "Card Payment Centavos"
+          },
+          "spending_centavos": {
+            "type": "integer",
+            "title": "Spending Centavos"
+          },
+          "income_centavos": {
+            "type": "integer",
+            "title": "Income Centavos"
+          },
+          "net_centavos": {
+            "type": "integer",
+            "title": "Net Centavos"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodBillView"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodPaymentView"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "unreviewed_merchants": {
+            "type": "integer",
+            "title": "Unreviewed Merchants"
+          },
+          "transactions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CombinedTransactionView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transactions"
+          },
+          "transactions_omitted": {
+            "type": "boolean",
+            "title": "Transactions Omitted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_month",
+          "to_month",
+          "status",
+          "months",
+          "missing_card_months",
+          "missing_bank_months",
+          "partial_bank_months",
+          "card_spending_centavos",
+          "bank_expense_centavos",
+          "bank_income_centavos",
+          "bank_transfer_centavos",
+          "card_payment_centavos",
+          "spending_centavos",
+          "income_centavos",
+          "net_centavos",
+          "categories",
+          "bills",
+          "payments",
+          "unreviewed_merchants",
+          "transactions",
+          "transactions_omitted"
+        ],
+        "title": "CombinedPeriod",
+        "description": "The combined month over an inclusive range of months (D23).\n\nTotals are sums over the months that have each source; missing months are listed, not\ncounted as zero, and ``status`` is complete only when every month is. ``transactions``\nconcatenates each month's timeline in month order (GET /api/overview/{month}); it is\nnull with ``transactions_omitted`` for periods longer than 12 months."
+      },
       "CombinedTransactionView": {
         "properties": {
           "id": {
@@ -2358,6 +2862,10 @@
               "bank"
             ],
             "title": "Source"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month"
           },
           "occurred_on": {
             "anyOf": [
@@ -2498,6 +3006,7 @@
         "required": [
           "id",
           "source",
+          "month",
           "occurred_on",
           "raw_date",
           "description",
@@ -3464,6 +3973,176 @@
           "months"
         ],
         "title": "MonthlyHistory"
+      },
+      "PeriodBillView": {
+        "properties": {
+          "card_statement_id": {
+            "type": "string",
+            "title": "Card Statement Id"
+          },
+          "card_month": {
+            "type": "string",
+            "title": "Card Month"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          },
+          "amount_due_centavos": {
+            "type": "integer",
+            "title": "Amount Due Centavos"
+          },
+          "paid_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Centavos"
+          },
+          "paid_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid On"
+          },
+          "payment_in_period": {
+            "type": "boolean",
+            "title": "Payment In Period"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_statement_id",
+          "card_month",
+          "due_date",
+          "amount_due_centavos",
+          "paid_centavos",
+          "paid_on",
+          "payment_in_period"
+        ],
+        "title": "PeriodBillView",
+        "description": "A card bill due in the period. Amounts due are listed per bill, never summed."
+      },
+      "PeriodMonthView": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "card_spending_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Spending Centavos"
+          },
+          "bank_expense_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Expense Centavos"
+          },
+          "bank_income_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Income Centavos"
+          },
+          "bank_coverage": {
+            "type": "string",
+            "enum": [
+              "full",
+              "partial",
+              "missing"
+            ],
+            "title": "Bank Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "status",
+          "card_spending_centavos",
+          "bank_expense_centavos",
+          "bank_income_centavos",
+          "bank_coverage"
+        ],
+        "title": "PeriodMonthView",
+        "description": "One month of a combined period; a missing source has null amounts (never zero)."
+      },
+      "PeriodPaymentView": {
+        "properties": {
+          "card_statement_id": {
+            "type": "string",
+            "title": "Card Statement Id"
+          },
+          "card_month": {
+            "type": "string",
+            "title": "Card Month"
+          },
+          "amount_due_centavos": {
+            "type": "integer",
+            "title": "Amount Due Centavos"
+          },
+          "paid_centavos": {
+            "type": "integer",
+            "title": "Paid Centavos"
+          },
+          "paid_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Paid On"
+          },
+          "bill_in_period": {
+            "type": "boolean",
+            "title": "Bill In Period"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_statement_id",
+          "card_month",
+          "amount_due_centavos",
+          "paid_centavos",
+          "paid_on",
+          "bill_in_period"
+        ],
+        "title": "PeriodPaymentView",
+        "description": "A linked card payment posted in the period; its bill may be due outside it."
       },
       "SessionResponse": {
         "properties": {

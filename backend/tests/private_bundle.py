@@ -242,7 +242,33 @@ def run_import(documents: dict[str, bytes], order: list[str], workdir: Path) -> 
                         for key in ("categories", "cardholders", "cards")
                     }
                 report[month] = entry
-        return {"files": files, "reupload": reupload, "months": report}
+
+            # The whole imported range as one period (D23); compared to the monthly sums.
+            period = {}
+            if report:
+                params = {"from_month": min(report), "to_month": max(report)}
+                combined = client.get("/api/overview", params=params)
+                bank_period = client.get("/api/bank", params=params)
+                period = {
+                    "overview_status": combined.status_code,
+                    "bank_status": bank_period.status_code,
+                }
+                if combined.status_code == 200:
+                    body = combined.json()
+                    period["overview"] = {
+                        k: body[k]
+                        for k in ("card_spending_centavos", "bank_expense_centavos",
+                                  "spending_centavos", "income_centavos")
+                    }
+                    period["overview_category_sum_centavos"] = sum(
+                        c["amount_centavos"] for c in body["categories"]
+                    )
+                if bank_period.status_code == 200:
+                    body = bank_period.json()
+                    period["bank"] = {
+                        k: body[k] for k in ("income_centavos", "expense_centavos")
+                    }
+        return {"files": files, "reupload": reupload, "months": report, "period": period}
     finally:
         engine.dispose()
 

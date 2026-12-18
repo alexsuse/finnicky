@@ -79,6 +79,15 @@ hide gaps as zeroes; a month's category amounts add up to its spending.
 - Visão geral leads with the spending, income and net tiles, then the month's
   composition and bills paid, and the timeline. Its category breakdown is a disclosure,
   collapsed by default.
+- Periods (D23): Visão geral and Extrato switch between one month and a period of months
+  (Mês | Período), chosen with De/Até or a preset (last 3, 6 or 12 months, this year,
+  last year) counted back from the latest month with data; ‹ › move by the period's
+  length. A period is the union of its months. Missing months are listed with a
+  "Período incompleto" warning, never counted as zero, and partly covered statement months
+  are marked. Bills appear as two lists: bills due in the period and card payments posted
+  in it. The timeline is grouped by month (omitted beyond 12 months). Cartão de crédito
+  stays one bill month: in period mode it shows the period's last month, with a note.
+  History keeps its own range.
 - Overlapping statements never duplicate rows (D19). Itaú FITIDs are the posting date
   plus a sequence in file order, so they change between exports; a row is instead the same
   row when its account, posting date, signed amount and memo match. Occurrences are

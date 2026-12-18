@@ -225,6 +225,7 @@ class CombinedTransactionView(BaseModel):
 
     id: str
     source: Literal["card", "bank"]
+    month: str  # Reporting month: the bill's due month (card) or the posting month (bank).
     occurred_on: date | None  # Purchase date (card) or posting date (bank); None if unknown.
     raw_date: str  # As printed; card installments may have no year.
     description: str
@@ -262,6 +263,109 @@ class CombinedMonth(BaseModel):
     # rows without a known purchase date come last, in bill order. Always unfiltered.
     transactions: list[CombinedTransactionView]
     unreviewed_merchants: int
+
+
+Coverage = Literal["full", "partial", "missing"]
+MonthStatus = Literal["complete", "partial", "missing"]
+
+
+class PeriodMonthView(BaseModel):
+    """One month of a combined period; a missing source has null amounts (never zero)."""
+
+    month: str
+    status: MonthStatus  # complete: card bill and bank rows; partial: one; missing: neither.
+    card_spending_centavos: int | None  # Null without an accepted bill due this month.
+    bank_expense_centavos: int | None  # Null without bank coverage.
+    bank_income_centavos: int | None
+    bank_coverage: Coverage  # partial: statements cover only some days of the month.
+
+
+class PeriodBillView(BaseModel):
+    """A card bill due in the period. Amounts due are listed per bill, never summed."""
+
+    card_statement_id: str
+    card_month: str
+    due_date: date
+    amount_due_centavos: int
+    paid_centavos: int | None  # Linked payment (D15), wherever it posted; null if none.
+    paid_on: date | None
+    payment_in_period: bool
+
+
+class PeriodPaymentView(BaseModel):
+    """A linked card payment posted in the period; its bill may be due outside it."""
+
+    card_statement_id: str
+    card_month: str
+    amount_due_centavos: int
+    paid_centavos: int
+    paid_on: date
+    bill_in_period: bool
+
+
+class CombinedPeriod(BaseModel):
+    """The combined month over an inclusive range of months (D23).
+
+    Totals are sums over the months that have each source; missing months are listed, not
+    counted as zero, and ``status`` is complete only when every month is. ``transactions``
+    concatenates each month's timeline in month order (GET /api/overview/{month}); it is
+    null with ``transactions_omitted`` for periods longer than 12 months.
+    """
+
+    from_month: str
+    to_month: str
+    currency: Literal["BRL"] = "BRL"
+    status: MonthStatus
+    months: list[PeriodMonthView]
+    missing_card_months: list[str]
+    missing_bank_months: list[str]
+    partial_bank_months: list[str]
+    card_spending_centavos: int
+    bank_expense_centavos: int
+    bank_income_centavos: int
+    bank_transfer_centavos: int
+    card_payment_centavos: int
+    spending_centavos: int
+    income_centavos: int
+    net_centavos: int
+    categories: list[Breakdown]  # Card spending + bank expenses by category.
+    bills: list[PeriodBillView]  # Bills due in the period.
+    payments: list[PeriodPaymentView]  # Card payments posted in the period.
+    unreviewed_merchants: int  # Distinct merchants in the period without an owner rule.
+    transactions: list[CombinedTransactionView] | None
+    transactions_omitted: bool
+
+
+class BankPeriodMonth(BaseModel):
+    month: str
+    coverage: Coverage
+    income_centavos: int | None  # Null when no statement covers the month.
+    expense_centavos: int | None
+    net_centavos: int | None
+
+
+class BankPeriod(BaseModel):
+    """Checking-account rows posted in an inclusive range of months (D13, D23).
+
+    Totals are sums over the covered months. Filters narrow ``transactions`` only, as in
+    GET /api/bank/months/{month}.
+    """
+
+    from_month: str
+    to_month: str
+    currency: Literal["BRL"] = "BRL"
+    months: list[BankPeriodMonth]
+    missing_months: list[str]
+    partial_months: list[str]
+    statements: list[BankStatementSummary]
+    income_centavos: int
+    expense_centavos: int
+    transfer_centavos: int
+    card_payment_centavos: int
+    net_centavos: int
+    filters_applied: bool
+    categories: list[Breakdown]  # Expense rows only.
+    transactions: list[BankTransactionView]  # By posting date.
 
 
 class MerchantSummary(BaseModel):
