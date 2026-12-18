@@ -17,8 +17,9 @@ function categoryAnnouncement(count: number) {
 
 interface MonthlyViewProps {
   month: string;
-  cardView?: { id: string; select: (id: string) => void };
-  openCard: (id: string) => void;
+  /** Selected card key ('' = every card; 'unassigned' = account-level rows). */
+  card: string;
+  selectCard: (id: string) => void;
 }
 
 function printedHolders(rows: TransactionView[]) {
@@ -38,7 +39,7 @@ function displayedHolder(row: TransactionView) {
   return row.card_printed_holder ?? row.cardholder;
 }
 
-export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
+export function MonthlyView({ month, card, selectCard }: MonthlyViewProps) {
   const [holder, setHolder] = useState('');
   const [category, setCategory] = useState('');
   const [announcement, setAnnouncement] = useState<{ month: string; text: string } | null>(null);
@@ -58,11 +59,10 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
 
   const baseCards = base.data?.cards ?? [];
   const cardKey = (id: string | null) => id ?? 'unassigned';
-  const selectedCard = cardView && (
-    baseCards.find((item) => cardKey(item.id) === cardView.id)
-    ?? baseCards.find((item) => item.id !== null)
-    ?? baseCards[0]
-  );
+  // A card that is not on this month's bills (e.g. after a month change) shows every card.
+  const selectedCard = card
+    ? baseCards.find((item) => cardKey(item.id) === card)
+    : undefined;
   const selectedCardRow = selectedCard?.id
     ? base.data?.transactions.find((row) => row.card_id === selectedCard.id)
     : undefined;
@@ -81,6 +81,11 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
     : printedFilter ? activeHolder.slice(PRINTED_HOLDER_PREFIX.length) : '';
   const assignedHolderFilter = printedFilter ? '' : activeHolder;
   const hasFilters = Boolean(cardFilter || assignedHolderFilter || category);
+  // A selected card already implies its holder, so the holder filter is cleared and hidden.
+  function chooseCard(id: string) {
+    setHolder('');
+    selectCard(id);
+  }
 
   const filtered = useQuery({
     queryKey: ['month', month, assignedHolderFilter, category, cardFilter],
@@ -99,21 +104,22 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
 
   if (base.isPending) return <p role="status">Carregando fatura…</p>;
   if (base.isError) return <p role="alert">{base.error.message}</p>;
-  if (cardView && !selectedCard) return <p role="status">Nenhum cartão neste mês.</p>;
 
   return (
     <>
-      <div className="filters" role="region" aria-label={cardView ? 'Filtros do cartão' : 'Filtros do mês'}>
-        {cardView ? (
-          <label>
-            Cartão
-            <select value={cardFilter} onChange={(e) => cardView.select(e.target.value)}>
-              {baseCards.map((item) => (
-                <option key={cardKey(item.id)} value={cardKey(item.id)}>{item.label}</option>
-              ))}
-            </select>
-          </label>
-        ) : (
+      <div className="filters" role="region" aria-label="Filtros da fatura">
+        <label>
+          Cartão
+          <select value={selectedCard ? cardKey(selectedCard.id) : ''}
+            onChange={(e) => chooseCard(e.target.value)}>
+            <option value="">Todos os cartões</option>
+            {baseCards.map((item) => (
+              <option key={cardKey(item.id)} value={cardKey(item.id)}>{item.label}</option>
+            ))}
+          </select>
+        </label>
+
+        {!selectedCard && (
           <label>
             Titular
             <select value={activeHolder} onChange={(e) => setHolder(e.target.value)}>
@@ -161,11 +167,12 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
           </select>
         </label>
 
-        {(activeHolder || category) && (
+        {(selectedCard || activeHolder || category) && (
           <div className="filter-actions">
             <button
               type="button"
               onClick={() => {
+                selectCard('');
                 setHolder('');
                 setCategory('');
               }}
@@ -180,8 +187,8 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
       {query.isError && <p role="alert">{query.error.message}</p>}
       {data && <>
       <div className="summary">
-        <section aria-label={cardView ? 'Gastos do cartão' : 'Gastos do mês'}>
-          <span>{category || activeHolder ? 'Gastos filtrados' : cardView ? 'Gastos do cartão' : 'Gastos do mês'}</span>
+        <section aria-label={selectedCard ? 'Gastos do cartão' : 'Gastos do mês'}>
+          <span>{category || activeHolder ? 'Gastos filtrados' : selectedCard ? 'Gastos do cartão' : 'Gastos do mês'}</span>
           <strong>{money(data.spending_centavos)}</strong>
           <small>
             {data.filters_applied
@@ -190,7 +197,7 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
           </small>
         </section>
 
-        {!cardView && <section aria-label="Total a pagar">
+        {!selectedCard && <section aria-label="Total a pagar">
           <span>Total a pagar · todas as faturas</span>
           <strong>{money(data.statement_amount_due_centavos)}</strong>
           <small>Inclui saldos anteriores e pagamentos.</small>
@@ -199,7 +206,7 @@ export function MonthlyView({ month, cardView, openCard }: MonthlyViewProps) {
 
       <div className="breakdowns">
         <BreakdownList title="Por categoria" items={data.categories} />
-        {!cardView && <BreakdownList title="Por cartão" items={data.cards} onSelect={openCard} />}
+        {!selectedCard && <BreakdownList title="Por cartão" items={data.cards} onSelect={chooseCard} />}
       </div>
 
       <section aria-label="Lançamentos">

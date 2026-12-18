@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../../api/client';
 import type { components } from '../../api/schema';
-import { BreakdownList } from '../../components/BreakdownList';
+import { BreakdownRows } from '../../components/BreakdownList';
 import { money, monthLabel } from '../../components/format';
 import { formatDate, missingMonthMessage } from '../bank/labels';
 import { MonthTransactions } from './MonthTransactions';
@@ -19,6 +19,11 @@ function merchantsMessage(count: number) {
   return count === 1
     ? '1 estabelecimento ainda não foi categorizado.'
     : `${count} estabelecimentos ainda não foram categorizados.`;
+}
+
+function categoriesHint(count: number) {
+  if (count === 0) return 'Nenhum gasto neste mês.';
+  return count === 1 ? '1 categoria · cartões e conta' : `${count} categorias · cartões e conta`;
 }
 
 export function OverviewView({
@@ -89,7 +94,7 @@ export function OverviewView({
             </span>
             {cardPart ? (
               <button type="button" className="text-button"
-                aria-label={`Gastos nos cartões: ${money(data.card_spending_centavos!)}. Abrir mês em detalhe`}
+                aria-label={`Gastos nos cartões: ${money(data.card_spending_centavos!)}. Abrir cartão de crédito`}
                 onClick={() => openCardMonth(data.month)}>
                 <b>{money(data.card_spending_centavos!)}</b>
               </button>
@@ -122,35 +127,43 @@ export function OverviewView({
             </div>
           )}
         </section>
-        <BreakdownList title="Por categoria" items={data.categories}
-          emptyMessage="Nenhum gasto neste mês." />
+        <section aria-label="Faturas pagas neste mês">
+          <h2>Faturas pagas neste mês</h2>
+          {data.card_payments.length === 0 ? (
+            <p className="muted">
+              {data.bank_available
+                ? 'Nenhum pagamento de fatura identificado no extrato deste mês.'
+                : 'Sem extrato neste mês para identificar pagamentos de fatura.'}
+            </p>
+          ) : (
+            data.card_payments.map((payment) => (
+              <div className="amount-row" key={payment.card_statement_id}>
+                <span>
+                  <button type="button" className="text-button"
+                    onClick={() => openCardMonth(payment.card_month)}>
+                    Fatura de {monthLabel(payment.card_month)}
+                  </button>
+                  <small>
+                    {payment.paid_on ? `Paga em ${formatDate(payment.paid_on)} · ` : ''}
+                    Valor da fatura {money(payment.amount_due_centavos)}
+                  </small>
+                </span>
+                <b>{money(payment.paid_centavos)}</b>
+              </div>
+            ))
+          )}
+        </section>
       </div>
 
-      <section aria-label="Faturas pagas neste mês">
-        <h2>Faturas pagas neste mês</h2>
-        {data.card_payments.length === 0 ? (
-          <p className="muted">
-            {data.bank_available
-              ? 'Nenhum pagamento de fatura identificado no extrato deste mês.'
-              : 'Sem extrato neste mês para identificar pagamentos de fatura.'}
-          </p>
-        ) : (
-          data.card_payments.map((payment) => (
-            <div className="amount-row" key={payment.card_statement_id}>
-              <span>
-                <button type="button" className="text-button"
-                  onClick={() => openCardMonth(payment.card_month)}>
-                  Fatura de {monthLabel(payment.card_month)}
-                </button>
-                <small>
-                  {payment.paid_on ? `Paga em ${formatDate(payment.paid_on)} · ` : ''}
-                  Valor da fatura {money(payment.amount_due_centavos)}
-                </small>
-              </span>
-              <b>{money(payment.paid_centavos)}</b>
-            </div>
-          ))
-        )}
+      {/* Categories are secondary to the totals and the timeline: collapsed by default. */}
+      <section aria-label="Por categoria" className="disclosure">
+        <details>
+          <summary>
+            <span className="disclosure-title">Por categoria</span>
+            <small>{categoriesHint(data.categories.length)}</small>
+          </summary>
+          <BreakdownRows items={data.categories} emptyMessage="Nenhum gasto neste mês." />
+        </details>
       </section>
 
       <MonthTransactions month={data.month} rows={data.transactions}

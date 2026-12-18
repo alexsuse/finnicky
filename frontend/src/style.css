@@ -107,6 +107,17 @@ footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 .similar-merchants ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 280px; overflow-y: auto; }
 .similar-merchants li { padding: 6px 0; border-bottom: 1px solid #edf0ea; }
 .similar-merchants .checkbox { display: flex; gap: 8px; align-items: flex-start; }
+.disclosure { padding: 0; }
+.disclosure summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 24px; cursor: pointer; list-style: none; border-radius: 12px; }
+.disclosure summary::-webkit-details-marker { display: none; }
+.disclosure summary::before { content: '▸'; font-size: 14px; transition: transform 0.15s; }
+.disclosure details[open] summary::before { transform: rotate(90deg); }
+.disclosure summary:focus-visible { outline: 3px solid #b68531; outline-offset: 3px; }
+.disclosure .disclosure-title { flex: 1; font-size: 17px; font-weight: 700; }
+.disclosure small { margin: 0; }
+.disclosure details > :not(summary) { margin: 0 24px; }
+.disclosure details[open] { padding-bottom: 12px; }
+@media (max-width: 680px) { .disclosure summary { padding: 14px 18px; } .disclosure details > :not(summary) { margin: 0 18px; } }
 .suggestion { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid #4f7a46; background: #f3f7f1; }
 .group-row th { text-align: left; background: #f6f8f4; font-size: 13px; color: #24332e; }
 .excluded-row td { color: #60726b; }

@@ -47,14 +47,14 @@ function shiftMonth(month: string, delta: number): string {
   return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
-type View = 'overview' | 'monthly' | 'cards' | 'bank' | 'categorize' | 'history' | 'imports';
+type View = 'overview' | 'monthly' | 'bank' | 'categorize' | 'history' | 'imports';
 
 const views: { id: View; label: string; title: string; monthLabel?: string }[] = [
   { id: 'overview', label: 'Visão geral', title: 'Seu mês, cartões e conta',
     monthLabel: 'Mês de referência' },
-  { id: 'monthly', label: 'Mês em detalhe', title: 'Seu mês em detalhe',
+  // One credit-card bill view: every card by default, or one card chosen in its filter.
+  { id: 'monthly', label: 'Cartão de crédito', title: 'Cartão de crédito',
     monthLabel: 'Mês de vencimento' },
-  { id: 'cards', label: 'Cartões', title: 'Detalhe por cartão', monthLabel: 'Mês de vencimento' },
   { id: 'bank', label: 'Extrato', title: 'Extrato da conta', monthLabel: 'Mês do lançamento' },
   { id: 'categorize', label: 'Categorizar', title: 'Categorizar estabelecimentos' },
   { id: 'history', label: 'Histórico mensal', title: 'Uma visão ao longo do tempo' },
@@ -78,10 +78,6 @@ function AuthenticatedApp() {
   }
   const openMonth = openMonthIn('monthly');
   const openBankMonth = openMonthIn('bank');
-  function openCard(id: string) {
-    setCard(id);
-    setView('cards');
-  }
 
   function renderView() {
     if (view === 'imports') {
@@ -102,8 +98,7 @@ function AuthenticatedApp() {
       return <BankView key={month} month={month} openCardMonth={openMonth} />;
     }
     return (
-      <MonthlyView key={`${view}-${month}`} month={month} openCard={openCard}
-        cardView={view === 'cards' ? { id: card, select: setCard } : undefined} />
+      <MonthlyView key={month} month={month} card={card} selectCard={setCard} />
     );
   }
 

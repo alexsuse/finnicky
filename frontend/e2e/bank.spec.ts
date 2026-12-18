@@ -59,6 +59,22 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await expect(page.getByRole('region', { name: 'Faturas pagas neste mês', exact: true }))
     .toContainText('dezembro de 2026');
 
+  // "Por categoria" is a native disclosure, collapsed by default.
+  const overviewCategories = page.getByRole('region', { name: 'Por categoria', exact: true });
+  const categoriesDisclosure = overviewCategories.locator('details');
+  const categoriesToggle = overviewCategories.locator('summary');
+  const firstCategory = overviewCategories.locator('.amount-row').first();
+  await expect(categoriesToggle).toContainText('Por categoria');
+  await expect(categoriesToggle).toContainText(/\d+ categorias? · cartões e conta/);
+  await expect(categoriesDisclosure).not.toHaveAttribute('open');
+  await expect(firstCategory).toBeHidden();
+  await categoriesToggle.click();
+  await expect(categoriesDisclosure).toHaveAttribute('open');
+  await expect(firstCategory).toBeVisible();
+  await expect(firstCategory).toContainText('R$');
+  await categoriesToggle.press('Enter'); // keyboard closes it again
+  await expect(firstCategory).toBeHidden();
+
   // Integrated month: the December bill's card rows interleaved with December account rows.
   const integrated = page.getByRole('region', { name: 'Lançamentos do mês', exact: true });
   const integratedRows = integrated.getByRole('row');

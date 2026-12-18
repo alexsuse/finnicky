@@ -24,15 +24,17 @@ The interface uses Brazilian currency/date conventions and works on narrow scree
   aggregated, with source statements available in detail.
 
 ## Monthly detail
-Show monthly spending, statement amounts due, category and card breakdowns,
+The credit-card bill view ("Cartão de crédito") is one view for every card and for a
+single card. Show monthly spending, statement amounts due, category and card breakdowns,
 and transactions (printed purchase date, merchant, signed amount, category, card,
 cardholder, installment notation). Filter by category and cardholder. Label filtered
 spending distinctly from the unfiltered statement amount due. Support category edits
 and explicit card-to-person assignment; unknown assignments remain visible. Show the
-titular as text on transactions and edit the assignment once in the card detail view.
+titular as text on transactions and edit the assignment once, with a card selected.
 A category change applies to the merchant: every past and future transaction from the
 same merchant takes that category, and the UI says how many transactions changed.
-The card detail view displays spending and transactions for the selected card.
+Selecting a card (in the card filter or the card breakdown) shows that card's spending,
+categories and transactions in the same view; "Todos os cartões" returns to the whole bill.
 
 Acceptance: totals agree with fixture expectations; refunds reduce spending; IOF
 appears separately; changing category moves a transaction between breakdowns without
@@ -66,6 +68,9 @@ hide gaps as zeroes.
   purchase date, often the previous month) interleaved with the account rows posted that
   month. Transfers and the bill payment are shown but marked as not counting, so the
   bill is never counted twice; installments without a printed year are listed last.
+- Visão geral leads with the spending, income and net tiles, then the month's
+  composition and bills paid, and the timeline. Its category breakdown is a disclosure,
+  collapsed by default.
 - Overlapping statements never duplicate rows (D19). Itaú FITIDs are the posting date
   plus a sequence in file order, so they change between exports; a row is instead the same
   row when its account, posting date, signed amount and memo match. Occurrences are

@@ -23,7 +23,14 @@ test('owner uploads a synthetic bill, edits it, and signs out', async ({ page })
   await expect(uploaded.getByText('Aceita', { exact: false })).toBeVisible();
   await expect(uploaded.getByRole('button', { name: 'Ver mês 2026-12' })).toBeVisible();
   await expect(uploaded.getByRole('link', { name: 'Baixar PDF original' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mês em detalhe' }).click();
+  // The credit-card bill view replaces the former "Mês em detalhe" and "Cartões" tabs.
+  const nav = page.getByRole('navigation', { name: 'Visualização' });
+  await expect(nav.getByRole('button', { name: 'Mês em detalhe' })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Cartões', exact: true })).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Cartão de crédito' }).click();
+  await expect(nav.getByRole('button', { name: 'Cartão de crédito' }))
+    .toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Cartão de crédito', level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('412,00');
 
   // Month navigation crosses months, including ones without a bill.
@@ -57,15 +64,23 @@ test('owner uploads a synthetic bill, edits it, and signs out', async ({ page })
   await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('100,00');
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
 
+  // Choosing a card in "Por cartão" filters the same view to that card.
   await page.getByRole('button', { name: 'Final 1001 · Ana Exemplo' }).click();
-  await expect(page.getByRole('heading', { name: 'Detalhe por cartão' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cartão de crédito', level: 1 })).toBeVisible();
+  const cardFilter = page.getByRole('combobox', { name: 'Cartão', exact: true });
+  await expect(cardFilter.locator('option:checked')).toHaveText('Final 1001 · Ana Exemplo');
   await expect(page.getByRole('region', { name: 'Gastos do cartão' })).toContainText('200,00');
-  await page.getByRole('combobox', { name: 'Cartão', exact: true })
-    .selectOption({ label: 'Final 2002 · Bruno Exemplo' });
+  await expect(page.getByRole('region', { name: 'Por cartão' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Titular', exact: true })).toHaveCount(0);
+  await cardFilter.selectOption({ label: 'Final 2002 · Bruno Exemplo' });
   await expect(page.getByRole('region', { name: 'Gastos do cartão' })).toContainText('207,00');
   const assignment = page.getByRole('combobox', { name: 'Titular do cartão final 2002' });
   await assignment.selectOption({ label: 'Cadastrar Bruno Exemplo · Final 2002' });
   await expect(assignment.locator('option:checked')).toHaveText('Bruno Exemplo');
+  // Back to every card: the month totals and card breakdown return.
+  await cardFilter.selectOption({ label: 'Todos os cartões' });
+  await expect(page.getByRole('region', { name: 'Gastos do mês' })).toContainText('412,00');
+  await expect(page.getByRole('region', { name: 'Por cartão' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Histórico mensal' }).click();
   await expect(page.getByRole('heading', { name: 'Evolução dos gastos' })).toBeVisible();
