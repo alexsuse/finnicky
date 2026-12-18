@@ -152,6 +152,12 @@ flow that works through the merchant queue with progress. Import view accepts OF
   person the owner deliberately split. No pair of similar merchants outside those people
   had conflicting owner categories once fuzzy matching required a "-CT" cut or a
   contained name.
+- D20 private fixture bundle `224d179`: the owner's Itaú OFX and 4 bills (one
+  non-bill PDF excluded at the owner's request) packed with a baseline; all 5 accepted with
+  no warnings, each bill's baseline amount due equals its printed total. Run with
+  `FINNICKY_PRIVATE_TESTS=1 python -m pytest tests/test_private_fixtures.py`: 6 passed;
+  without the opt-in it skips. Follow-up: image-only PDFs fail as `Missing statement due
+  date`; a clearer `no_text_layer` failure would help.
 - Foundation `528f637`; first integrated batch and contract sync `e896c53`.
 - Login UI `6608d87`, encrypted backup/restore `9cd478e`, review fixes
   `4e781ba` and `147d646`.
