@@ -29,7 +29,11 @@ Read `docs/product-spec.md`, `docs/architecture.md`, and your issue in
 - Imports with unexplained reconciliation differences require review and do not enter reports.
 
 ## Security and privacy
-- Never commit real statements, extracted personal data, databases, or credentials.
+- Never commit real statements, extracted personal data, databases, or credentials,
+  except real statements inside the encrypted private fixture bundle (D20). Never commit
+  its key, its decrypted contents, or an expectations file in plaintext.
+- Workers never set `FINNICKY_PRIVATE_TESTS`, read the private fixture key, or unpack
+  the bundle; only the coordinator runs the private test, on the owner's machine.
 - Do not put real financial data in test output, logs, issue bodies, or delegated briefs.
 - Synthetic fixtures must be visibly identified as synthetic.
 - Backend authentication protects every financial endpoint and original-file download.

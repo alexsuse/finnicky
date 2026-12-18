@@ -17,3 +17,8 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 .claude/worktrees/
+# Private fixture key and plaintext working files (D20); only bundle.fpf is committed.
+*.key
+backend/tests/fixtures/private/*
+!backend/tests/fixtures/private/bundle.fpf
+!backend/tests/fixtures/private/README.md
