@@ -14,9 +14,10 @@ from app.api.bank import router as bank_router
 from app.api.finance import router as finance_router
 from app.api.imports import ImportConfig
 from app.api.imports import router as imports_router
-from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory, MonthPoint
+from app.api.schemas import ErrorResponse, MonthlyDetail, MonthlyHistory
 from app.auth.rate_limit import LoginRateLimiter
 from app.auth.security import require_session
+from app.finance.bank import history_point
 from app.reporting.service import detail
 from app.storage.database import DEMO_PATH, make_engine
 
@@ -99,22 +100,11 @@ def create_app(engine=None, *, import_config=None):
         start, end = ordinal(from_month), ordinal(to_month)
         if start > end or end - start >= 120:
             raise HTTPException(400, "Use an ordered range of at most 120 months")
-        points = []
         with Session(database) as session:
-            for index in range(start, end + 1):
-                month = f"{index // 12:04}-{index % 12 + 1:02}"
-                result = detail(session, month)
-                points.append(
-                    MonthPoint(
-                        month=month,
-                        status="available" if result else "missing",
-                        spending_centavos=result.spending_centavos if result else None,
-                        statement_count=result.statement_count if result else 0,
-                        categories=result.categories if result else [],
-                        cardholders=result.cardholders if result else [],
-                        cards=result.cards if result else [],
-                    )
-                )
+            points = [
+                history_point(session, f"{index // 12:04}-{index % 12 + 1:02}")
+                for index in range(start, end + 1)
+            ]
         return MonthlyHistory(months=points)
 
     @app.get(

@@ -3113,6 +3113,85 @@
             },
             "type": "array",
             "title": "Cards"
+          },
+          "bank_status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing"
+            ],
+            "title": "Bank Status"
+          },
+          "bank_expense_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Expense Centavos"
+          },
+          "bank_income_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Income Centavos"
+          },
+          "combined_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "missing"
+            ],
+            "title": "Combined Status"
+          },
+          "combined_spending_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Spending Centavos"
+          },
+          "income_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Centavos"
+          },
+          "net_centavos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Centavos"
+          },
+          "combined_categories": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "Combined Categories"
           }
         },
         "type": "object",
@@ -3123,9 +3202,18 @@
           "statement_count",
           "categories",
           "cardholders",
-          "cards"
+          "cards",
+          "bank_status",
+          "bank_expense_centavos",
+          "bank_income_centavos",
+          "combined_status",
+          "combined_spending_centavos",
+          "income_centavos",
+          "net_centavos",
+          "combined_categories"
         ],
-        "title": "MonthPoint"
+        "title": "MonthPoint",
+        "description": "One month of history.\n\nThe original fields describe card bills only (by due month): ``status``,\n``spending_centavos``, ``statement_count``, ``categories``, ``cardholders`` and ``cards``.\nThe ``bank_*`` fields describe checking-account rows posted in the month (D13), and the\n``combined_*``, ``income_centavos`` and ``net_centavos`` fields use the same definitions\nas GET /api/overview/{month}, so a month's history equals its combined month. A missing\nsource has null amounts; ``combined_status`` says whether both, one or neither exist."
       },
       "MonthlyDetail": {
         "properties": {

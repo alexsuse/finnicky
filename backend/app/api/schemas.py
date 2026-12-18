@@ -55,13 +55,32 @@ class MonthlyDetail(BaseModel):
 
 
 class MonthPoint(BaseModel):
+    """One month of history.
+
+    The original fields describe card bills only (by due month): ``status``,
+    ``spending_centavos``, ``statement_count``, ``categories``, ``cardholders`` and ``cards``.
+    The ``bank_*`` fields describe checking-account rows posted in the month (D13), and the
+    ``combined_*``, ``income_centavos`` and ``net_centavos`` fields use the same definitions
+    as GET /api/overview/{month}, so a month's history equals its combined month. A missing
+    source has null amounts; ``combined_status`` says whether both, one or neither exist.
+    """
+
     month: str
-    status: Literal["available", "missing"]
-    spending_centavos: int | None
+    status: Literal["available", "missing"]  # Card bills.
+    spending_centavos: int | None  # Card spending; null when no accepted bill is due.
     statement_count: int
     categories: list[Breakdown]
     cardholders: list[Breakdown]
     cards: list[Breakdown]
+    bank_status: Literal["available", "missing"]
+    bank_expense_centavos: int | None  # Null when no accepted statement covers it.
+    bank_income_centavos: int | None
+    combined_status: Literal["complete", "partial", "missing"]
+    # Card spending + bank expenses; null only when both sources are missing.
+    combined_spending_centavos: int | None
+    income_centavos: int | None  # Bank income (0 if only the card bill exists).
+    net_centavos: int | None  # income - combined spending.
+    combined_categories: list[Breakdown]  # Card spending + bank expenses.
 
 
 class MonthlyHistory(BaseModel):

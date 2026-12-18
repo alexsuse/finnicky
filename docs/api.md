@@ -17,7 +17,18 @@ binding from server configuration.
 | GET /api/months/{month} | Detail with optional cardholder_id, category_id and card_id filters. Returns 404 if no accepted statement. |
 
 History returns currency, month points, statement counts and category, card and
-cardholder breakdowns. Card totals use the stored card ID. A printed label can appear
+cardholder breakdowns. Those original fields (`status`, `spending_centavos`,
+`statement_count`, `categories`, `cardholders`, `cards`) describe card bills by due month
+only. Each point also carries checking-account rows by posting month (D13):
+`bank_status`, `bank_expense_centavos` and `bank_income_centavos`, null when no accepted
+statement covers the month. The combined fields use the definitions of
+GET /api/overview/{month}, so a month's history equals its overview:
+`combined_spending_centavos` (card spending + bank expenses), `income_centavos` (bank
+income), `net_centavos` (income - combined spending) and `combined_categories`.
+`combined_status` is `complete` (bill and statement), `partial` (one source; the other
+counts as nothing, as in the overview, so income is 0 for a bill-only month) or `missing`
+(neither; combined amounts are null and categories empty). Transfers and card payments
+are neither spending nor income (D14). Card totals use the stored card ID. A printed label can appear
 without a confirmed cardholder identity. Account-level transactions use a separate row.
 Detail returns all-statement amount due, filtered spending, whether filters are applied,
 breakdowns and transactions. Null cardholder IDs mean unassigned; the filter value

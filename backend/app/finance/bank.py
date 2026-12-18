@@ -27,6 +27,8 @@ from app.api.schemas import (
     MerchantSummary,
     MerchantTransactions,
     MerchantTransactionView,
+    MonthlyDetail,
+    MonthPoint,
     SimilarMerchant,
     SimilarMerchants,
 )
@@ -193,13 +195,35 @@ def _ruled_keys(db: Session) -> set[str]:
     return keys
 
 
-def combined_month(db: Session, month: str) -> CombinedMonth | None:
-    """Card spending (due month) + bank expenses (posting month). None when neither exists."""
-    card = card_month_detail(db, month)
-    bank = bank_month(db, month)
-    if card is None and bank is None:
-        return None
+@dataclass(frozen=True)
+class CombinedTotals:
+    """The combined month's money (D14): one definition for the overview and the history."""
 
+    card_spending: int | None
+    bank_expense: int | None
+    bank_income: int | None
+    categories: list[Breakdown]
+
+    @property
+    def spending(self) -> int:
+        return (self.card_spending or 0) + (self.bank_expense or 0)
+
+    @property
+    def income(self) -> int:
+        return self.bank_income or 0
+
+    @property
+    def net(self) -> int:
+        return self.income - self.spending
+
+
+def combined_totals(
+    card: MonthlyDetail | None, bank: BankMonthDetail | None
+) -> CombinedTotals:
+    """Card spending (due month) + bank expenses (posting month), merged categories.
+
+    Both parts must be unfiltered month reports.
+    """
     categories: dict[tuple[str, str], int] = defaultdict(int)
     labels: dict[str | None, str] = {}
     for part in (card, bank):
@@ -208,6 +232,47 @@ def combined_month(db: Session, month: str) -> CombinedMonth | None:
         for item in part.categories:
             labels.setdefault(item.id, item.label)
             categories[(item.id, labels[item.id])] += item.amount_centavos
+    return CombinedTotals(
+        card_spending=card.spending_centavos if card else None,
+        bank_expense=bank.expense_centavos if bank else None,
+        bank_income=bank.income_centavos if bank else None,
+        categories=_breakdown(categories),
+    )
+
+
+def history_point(db: Session, month: str) -> MonthPoint:
+    """One month of GET /api/months: card-only fields plus bank and combined totals."""
+    card = card_month_detail(db, month)
+    bank = bank_month(db, month)
+    totals = combined_totals(card, bank)
+    sources = (card is not None) + (bank is not None)
+    any_source = sources > 0
+    return MonthPoint(
+        month=month,
+        status="available" if card else "missing",
+        spending_centavos=totals.card_spending,
+        statement_count=card.statement_count if card else 0,
+        categories=card.categories if card else [],
+        cardholders=card.cardholders if card else [],
+        cards=card.cards if card else [],
+        bank_status="available" if bank else "missing",
+        bank_expense_centavos=totals.bank_expense,
+        bank_income_centavos=totals.bank_income,
+        combined_status=("missing", "partial", "complete")[sources],
+        combined_spending_centavos=totals.spending if any_source else None,
+        income_centavos=totals.income if any_source else None,
+        net_centavos=totals.net if any_source else None,
+        combined_categories=totals.categories,
+    )
+
+
+def combined_month(db: Session, month: str) -> CombinedMonth | None:
+    """Card spending (due month) + bank expenses (posting month). None when neither exists."""
+    card = card_month_detail(db, month)
+    bank = bank_month(db, month)
+    if card is None and bank is None:
+        return None
+    totals = combined_totals(card, bank)
 
     payments = db.execute(
         select(BankTransaction, Statement)
@@ -237,23 +302,18 @@ def combined_month(db: Session, month: str) -> CombinedMonth | None:
     )
     unreviewed = (set(card_keys) | set(bank_keys)) - _ruled_keys(db)
 
-    card_spending = card.spending_centavos if card else None
-    bank_expense = bank.expense_centavos if bank else None
-    bank_income = bank.income_centavos if bank else None
-    spending = (card_spending or 0) + (bank_expense or 0)
-    income = bank_income or 0
     return CombinedMonth(
         month=month,
         card_available=card is not None,
         bank_available=bank is not None,
-        card_spending_centavos=card_spending,
+        card_spending_centavos=totals.card_spending,
         card_amount_due_centavos=card.statement_amount_due_centavos if card else None,
-        bank_expense_centavos=bank_expense,
-        bank_income_centavos=bank_income,
-        spending_centavos=spending,
-        income_centavos=income,
-        net_centavos=income - spending,
-        categories=_breakdown(categories),
+        bank_expense_centavos=totals.bank_expense,
+        bank_income_centavos=totals.bank_income,
+        spending_centavos=totals.spending,
+        income_centavos=totals.income,
+        net_centavos=totals.net,
+        categories=totals.categories,
         card_payments=[
             CardPaymentView(
                 card_statement_id=bill.id,

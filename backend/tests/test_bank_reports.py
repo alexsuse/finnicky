@@ -538,3 +538,113 @@ def test_combined_month_lists_only_the_available_source(client):
     assert {r["source"] for r in nov["transactions"]} == {"bank"}
     assert -sum(r["amount_centavos"] for r in nov["transactions"]
                 if r["effect"] == "spending") == nov["spending_centavos"]
+
+
+# --- Monthly history with checking-account rows ---
+#
+# Hand-calculated from ledger.json (card bills by due month) and the OFX rows above (bank
+# rows by posting month, default treatments):
+# - 2026-10: card bill o1 80.00 + o2 20.00 = 100.00; no statement covers October.
+# - 2026-11: card bill needs review (missing); bank expense 150 + 150 + 432 = 732.00,
+#   income 5000.00 (the 25.50 yield is a transfer); net 5000.00 - 732.00 = 4268.00.
+# - 2026-12: card 412.00 + bank 89.90 = 501.90; income 20.00; net -481.90. The 432.00
+#   debit pays the December bill, so it is not spending.
+# - 2027-01: neither source.
+
+HISTORY_TOTAL_KEYS = (
+    "status", "spending_centavos", "bank_status", "bank_expense_centavos",
+    "bank_income_centavos", "combined_status", "combined_spending_centavos",
+    "income_centavos", "net_centavos",
+)
+
+
+def _history(client, start="2026-10", end="2027-01") -> dict:
+    resp = client.get("/api/months", params={"from_month": start, "to_month": end})
+    assert resp.status_code == 200
+    return {point["month"]: point for point in resp.json()["months"]}
+
+
+def _point_totals(point: dict) -> tuple:
+    return tuple(point[key] for key in HISTORY_TOTAL_KEYS)
+
+
+def _combined_categories(point: dict) -> dict:
+    return {c["id"]: c["amount_centavos"] for c in point["combined_categories"]}
+
+
+def test_history_combines_card_bills_and_bank_rows(client):
+    months = _history(client)
+    assert list(months) == ["2026-10", "2026-11", "2026-12", "2027-01"]
+    assert _point_totals(months["2026-10"]) == (
+        "available", 10000, "missing", None, None, "partial", 10000, 0, -10000)
+    assert _point_totals(months["2026-11"]) == (
+        "missing", None, "available", 73200, 500000, "partial", 73200, 500000, 426800)
+    combined = EXPECTED["combined_2026-12_with_card_bill"]
+    assert _point_totals(months["2026-12"]) == (
+        "available", combined["card_spending_centavos"], "available",
+        combined["bank_expense_centavos"], combined["income_centavos"], "complete",
+        combined["spending_centavos"], combined["income_centavos"], combined["net_centavos"])
+    assert _point_totals(months["2027-01"]) == (
+        "missing", None, "missing", None, None, "missing", None, None, None)
+
+    assert _combined_categories(months["2026-10"]) == {"groceries": 8000, "transport": 2000}
+    assert _combined_categories(months["2026-11"]) == {"unassigned": 73200}
+    assert _combined_categories(months["2026-12"]) == {
+        "groceries": 8000, "transport": 6000, "shopping": 6000, "services": 20000,
+        "tax": 700, "fees": 500, "unassigned": 8990}
+    assert months["2027-01"]["combined_categories"] == []
+
+    # Card-only fields keep their meaning: no bank expense leaks into them.
+    assert {c["id"]: c["amount_centavos"] for c in months["2026-12"]["categories"]} == {
+        "groceries": 8000, "transport": 6000, "shopping": 6000, "services": 20000,
+        "tax": 700, "fees": 500}
+    assert months["2026-11"]["categories"] == [] and months["2026-11"]["statement_count"] == 0
+
+
+def test_history_equals_the_combined_month(client):
+    months = _history(client)
+    for month, point in months.items():
+        overview = client.get(f"/api/overview/{month}")
+        if point["combined_status"] == "missing":
+            assert overview.status_code == 404
+            continue
+        body = overview.json()
+        assert point["combined_spending_centavos"] == body["spending_centavos"]
+        assert point["income_centavos"] == body["income_centavos"]
+        assert point["net_centavos"] == body["net_centavos"]
+        assert point["spending_centavos"] == body["card_spending_centavos"]
+        assert point["bank_expense_centavos"] == body["bank_expense_centavos"]
+        assert point["bank_income_centavos"] == body["bank_income_centavos"]
+        assert point["combined_categories"] == body["categories"]
+
+
+def test_history_bank_only_month_from_overlapping_statement(client, engine):
+    # The overlap file (2026-12-01..2027-01-10) repeats December and adds -60.00 on 01-05.
+    with Session(engine) as db, db.begin():
+        _source_document(db, "doc-overlap", "c")
+        db.flush()
+        db.add(BankStatement(
+            id="bs-overlap", bank_account_id="ba-synthetic", source_document_id="doc-overlap",
+            raw_period_start="20261201000000[-03:EST]", raw_period_end="20270110000000[-03:EST]",
+            period_start=date(2026, 12, 1), period_end=date(2027, 1, 10),
+            status="accepted", new_row_count=1,
+        ))
+        db.flush()
+        add_bank_row(db, 11, date(2027, 1, 5), -6000, "SINTETICO PADARIA EXEMPLO",
+                     statement_id="bs-overlap")
+    months = _history(client, "2026-12", "2027-01")
+    assert _point_totals(months["2027-01"]) == (
+        "missing", None, "available", 6000, 0, "partial", 6000, 0, -6000)
+    assert _combined_categories(months["2027-01"]) == {"unassigned": 6000}
+    # December is unchanged: duplicates of the overlap file are not rows.
+    assert months["2026-12"]["combined_spending_centavos"] == 50190
+
+
+def test_history_follows_merchant_treatment_rules(client):
+    # The 432.00 rent boleto becomes a transfer: November expense 732.00 - 432.00 = 300.00.
+    assert _classify(client, merchant_key="sintetico pag boleto aluguel",
+                     treatment="transfer").status_code == 200
+    nov = _history(client, "2026-11", "2026-11")["2026-11"]
+    assert _point_totals(nov) == (
+        "missing", None, "available", 30000, 500000, "partial", 30000, 500000, 470000)
+    assert _combined_categories(nov) == {"unassigned": 30000}

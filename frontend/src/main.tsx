@@ -88,7 +88,10 @@ function AuthenticatedApp() {
       return <ImportView openMonth={(value, kind) =>
         (kind === 'bank_statement' ? openBankMonth : openMonth)(value)} />;
     }
-    if (view === 'history') return <HistoryView openMonth={openMonth} />;
+    if (view === 'history') {
+      return <HistoryView openCardMonth={openMonth} openBankMonth={openBankMonth}
+        openOverview={openMonthIn('overview')} />;
+    }
     if (view === 'categorize') return <CategorizationView />;
     if (!month) return <p role="status">Selecione um mês.</p>;
     if (view === 'overview') {

@@ -113,4 +113,51 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await page.getByRole('button', { name: 'Salvar e avançar' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Aplicado/ }))
     .toHaveText(/^Aplicado a \d+ lançamentos do cartão em 2 estabelecimentos\.$/);
+
+  // History: card bills by due month, account rows by posting month, same totals as the
+  // Visão geral. Only the December bill and the Nov-Dec statement exist in this database.
+  // November: account expenses 150 + 150 + 432 = 732.00, income 5000.00, net 4268.00.
+  // December: 412.00 + 89.90 = 501.90, income 20.00, net -481.90.
+  await page.getByRole('button', { name: 'Histórico mensal' }).click();
+  const historyRows = page.getByRole('region', { name: 'Meses do período', exact: true })
+    .getByRole('row');
+  await expect(historyRows).toHaveCount(4); // header + October..December
+  const october = historyRows.filter({ hasText: 'outubro de 2026' });
+  await expect(october).toContainText('Sem fatura nem extrato');
+  await expect(october).not.toContainText('R$');
+  const november = historyRows.filter({ hasText: 'novembro de 2026' });
+  await expect(november).toContainText('Sem fatura aceita');
+  await expect(november).toContainText('R$ 732,00');
+  await expect(november).toContainText('Parcial: sem fatura aceita neste mês.');
+  await expect(november).toContainText('R$ 5.000,00');
+  await expect(november).toContainText('R$ 4.268,00');
+  const december = historyRows.filter({ hasText: 'dezembro de 2026' });
+  for (const amount of ['R$ 412,00', 'R$ 89,90', 'R$ 501,90', 'R$ 20,00', '-R$ 481,90']) {
+    await expect(december).toContainText(amount);
+  }
+  await expect(december).not.toContainText('Parcial');
+
+  // The latest month is summarized; the reclassified card merchant and its refund
+  // (100.00 - 20.00) share a category with no account row.
+  await expect(page.getByRole('heading', { name: 'Resumo de dezembro de 2026' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Gasto total do mês', exact: true }))
+    .toContainText('R$ 501,90');
+  await expect(page.getByRole('region', { name: 'Saldo do mês', exact: true }))
+    .toContainText('-R$ 481,90');
+  const historyCategories = page.getByRole('region', { name: 'Por categoria (cartões e conta)' });
+  await expect(historyCategories.locator('.amount-row')
+    .filter({ hasText: 'Investimentos sintéticos' })).toContainText('R$ 80,00');
+
+  // November has no bill: its summary is account-only and says so.
+  await page.getByRole('button', { name: 'Resumo de novembro de 2026' }).click();
+  await expect(page.getByRole('region', { name: 'Entradas do mês', exact: true }))
+    .toContainText('R$ 5.000,00');
+  await expect(historyCategories.locator('.amount-row')).toHaveText(['Sem categoriaR$ 732,00']);
+  await expect(page.getByRole('region', { name: 'Por cartão', exact: true }))
+    .toContainText('Sem fatura aceita neste mês.');
+
+  // Account expenses open the statement of that posting month.
+  await november.getByRole('button', { name: /^Despesas da conta em novembro de 2026/ }).click();
+  await expect(page.getByLabel('Mês do lançamento')).toHaveValue('2026-11');
+  await expect(page.getByRole('region', { name: 'Saídas', exact: true })).toContainText('R$ 732,00');
 });

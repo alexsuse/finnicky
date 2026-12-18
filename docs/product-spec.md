@@ -39,9 +39,15 @@ appears separately; changing category moves a transaction between breakdowns wit
 changing spending. Filters affect transaction rows and spending breakdowns consistently.
 
 ## Monthly history
-Choose an inclusive month range and see spending by month, category, and card.
-Open any imported month in detail. Missing months have null totals and a missing state.
-Acceptance: history totals match unfiltered detail and never hide gaps as zeroes.
+Choose an inclusive month range and see, per month, card spending (due month), checking-
+account expenses (posting month), combined spending, income and net, with combined
+category and card breakdowns. The combined values use the combined month's definitions,
+so a month's history equals its Visão geral. Open any month's card detail, statement or
+overview. A month without an accepted bill or covering statement shows that source as
+missing (null, labelled, a gap in the chart), never as zero; a month with only one source
+is marked partial, and a month with neither is missing.
+Acceptance: history totals match unfiltered detail and the combined month, and never
+hide gaps as zeroes.
 
 ## Checking accounts and the combined month (D13-D16)
 - Checking-account rows come from Itaú OFX statements and report in the calendar month

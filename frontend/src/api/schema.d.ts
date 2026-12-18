@@ -926,7 +926,17 @@ export interface components {
              */
             limit: number;
         };
-        /** MonthPoint */
+        /**
+         * MonthPoint
+         * @description One month of history.
+         *
+         *     The original fields describe card bills only (by due month): ``status``,
+         *     ``spending_centavos``, ``statement_count``, ``categories``, ``cardholders`` and ``cards``.
+         *     The ``bank_*`` fields describe checking-account rows posted in the month (D13), and the
+         *     ``combined_*``, ``income_centavos`` and ``net_centavos`` fields use the same definitions
+         *     as GET /api/overview/{month}, so a month's history equals its combined month. A missing
+         *     source has null amounts; ``combined_status`` says whether both, one or neither exist.
+         */
         MonthPoint: {
             /** Month */
             month: string;
@@ -945,6 +955,28 @@ export interface components {
             cardholders: components["schemas"]["Breakdown"][];
             /** Cards */
             cards: components["schemas"]["Breakdown"][];
+            /**
+             * Bank Status
+             * @enum {string}
+             */
+            bank_status: "available" | "missing";
+            /** Bank Expense Centavos */
+            bank_expense_centavos: number | null;
+            /** Bank Income Centavos */
+            bank_income_centavos: number | null;
+            /**
+             * Combined Status
+             * @enum {string}
+             */
+            combined_status: "complete" | "partial" | "missing";
+            /** Combined Spending Centavos */
+            combined_spending_centavos: number | null;
+            /** Income Centavos */
+            income_centavos: number | null;
+            /** Net Centavos */
+            net_centavos: number | null;
+            /** Combined Categories */
+            combined_categories: components["schemas"]["Breakdown"][];
         };
         /** MonthlyDetail */
         MonthlyDetail: {
