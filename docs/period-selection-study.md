@@ -1,9 +1,10 @@
 # Study: selecting a period instead of a single month
 
-Status: design study with a prototype, 2026-12-18. Nothing here changes the API contract
-or any view. The prototype is `backend/app/finance/period_prototype.py` (not wired to a
-route), `backend/tests/test_period_prototype.py` (synthetic, hand-computed expectations)
-and `backend/tests/bench_period_prototype.py` (benchmark, not collected by pytest).
+Status: implemented 2026-12-18 as PER-01 (D23), with the defaults recommended below.
+The prototype became `backend/app/finance/period.py`, wired to GET /api/overview and
+GET /api/bank; its tests are `backend/tests/test_period.py` and the benchmark
+`backend/tests/bench_period.py` (not collected by pytest). The rest of this document is
+the study as written; see `docs/api.md` for the contract.
 
 Question: can the month selector that drives Visão geral, Mês em detalhe / Cartões and
 Extrato select a period (a range such as 2026-09..2026-12, or presets such as the last 3
@@ -136,7 +137,7 @@ thousands of rows.
 
 ### Performance (measured)
 
-`tests/bench_period_prototype.py` uses SQLite and generated synthetic data: 120 months, one
+`tests/bench_period.py` (then `bench_period_prototype.py`) uses SQLite and generated synthetic data: 120 months, one
 bill per month and one bank statement per month. Results are the best of 3 runs on the
 owner's Windows machine (Python 3.14.7, SQLAlchemy 2.1.10), while other agent threads were
 running. Two runs at the same settings differed by up to ~3×, so read the numbers as orders

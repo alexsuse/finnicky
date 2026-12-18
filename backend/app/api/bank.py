@@ -10,8 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import (
     BankMonthDetail,
+    BankPeriod,
     CategorizationQueue,
     CombinedMonth,
+    CombinedPeriod,
     MerchantClassificationRequest,
     MerchantClassificationResult,
     MerchantTransactions,
@@ -23,11 +25,60 @@ from app.api.schemas import (
 )
 from app.auth.security import get_db, require_csrf, require_session
 from app.finance import bank as service
+from app.finance import period as period_service
 from app.finance.service import InvalidReferenceError, NotFoundError
 
 router = APIRouter(prefix="/api", tags=["bank"])
 
-MonthPath = Annotated[str, Path(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+MonthPath = Annotated[str, Path(pattern=MONTH_PATTERN)]
+MonthQuery = Annotated[str, Query(pattern=MONTH_PATTERN)]
+
+
+@router.get(
+    "/overview",
+    response_model=CombinedPeriod,
+    dependencies=[Depends(require_session)],
+)
+def overview_period(from_month: MonthQuery, to_month: MonthQuery, db: Session = Depends(get_db)):
+    """Card + bank over an inclusive range of months (D23).
+
+    400 for a reversed range or one over 120 months; 404 when every month is missing.
+    """
+    try:
+        result = period_service.combined_period_view(db, from_month, to_month)
+    except period_service.PeriodError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "No card bill or checking-account statement covers this period")
+    return result
+
+
+@router.get(
+    "/bank",
+    response_model=BankPeriod,
+    dependencies=[Depends(require_session)],
+)
+def bank_period(
+    from_month: MonthQuery,
+    to_month: MonthQuery,
+    category_id: str | None = None,
+    treatment: Treatment | None = None,
+    db: Session = Depends(get_db),
+):
+    """Checking-account rows posted in an inclusive range of months (D23).
+
+    400 for a reversed or too long range; 404 when no month has a statement or rows.
+    """
+    try:
+        result = period_service.bank_period(
+            db, from_month, to_month, category_id=category_id, treatment=treatment
+        )
+    except period_service.PeriodError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "No checking-account statement covers this period")
+    return result
 
 
 @router.get(

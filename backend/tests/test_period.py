@@ -1,4 +1,4 @@
-"""PROTOTYPE tests for app.finance.period_prototype (docs/period-selection-study.md).
+"""Tests for periods of months (D23): app.finance.period, GET /api/overview and /api/bank.
 
 SYNTHETIC data only: the demo card ledger (Oct and Dec bills, a needs_review Nov bill) and
 the synthetic OFX rows of test_bank_reports. Expected values are worked out by hand from
@@ -12,9 +12,15 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.finance.bank import combined_month, history_point
-from app.finance.period_prototype import PeriodError, combined_period, month_range
+from app.finance.period import PeriodError, combined_period, month_range
 from app.storage.models import BankStatement, BankTransaction
-from tests.test_bank_reports import _source_document, add_bank_row, engine, seed_bank  # noqa: F401
+from tests.test_bank_reports import (  # noqa: F401
+    _source_document,
+    add_bank_row,
+    client,
+    engine,
+    seed_bank,
+)
 
 
 @pytest.fixture
@@ -168,3 +174,94 @@ def test_period_bounds():
                        ("26-01", "2026-02")]:
         with pytest.raises(PeriodError):
             month_range(start, end)
+
+
+# --- API -----------------------------------------------------------------------------------
+
+
+def test_overview_period_api_by_hand(client):  # noqa: F811
+    body = client.get("/api/overview", params={"from_month": "2026-10",
+                                               "to_month": "2026-12"}).json()
+    assert (body["from_month"], body["to_month"], body["status"]) == (
+        "2026-10", "2026-12", "partial")
+    assert [m["status"] for m in body["months"]] == ["partial", "partial", "complete"]
+    assert body["missing_card_months"] == ["2026-11"]
+    assert body["missing_bank_months"] == ["2026-10"]
+    assert body["partial_bank_months"] == []
+    assert (body["card_spending_centavos"], body["bank_expense_centavos"],
+            body["spending_centavos"], body["income_centavos"], body["net_centavos"]) == (
+        51200, 82190, 133390, 502000, 368610)
+    assert [(b["card_month"], b["amount_due_centavos"], b["payment_in_period"])
+            for b in body["bills"]] == [("2026-10", 10000, False), ("2026-12", 43200, True)]
+    assert [(p["card_month"], p["paid_centavos"]) for p in body["payments"]] == [
+        ("2026-12", 43200)]
+    assert body["unreviewed_merchants"] == 15
+    assert body["transactions_omitted"] is False
+    assert len(body["transactions"]) == 2 + 6 + 12  # Oct card rows, Nov bank, Dec both.
+
+
+def test_one_month_period_equals_month_overview(client):  # noqa: F811
+    for month in ("2026-10", "2026-11", "2026-12"):
+        month_body = client.get(f"/api/overview/{month}").json()
+        period = client.get("/api/overview", params={"from_month": month,
+                                                     "to_month": month}).json()
+        for key in ("spending_centavos", "income_centavos", "net_centavos",
+                    "categories", "unreviewed_merchants", "transactions"):
+            assert period[key] == month_body[key], (month, key)
+
+
+def test_long_period_omits_timeline(client):  # noqa: F811
+    body = client.get("/api/overview", params={"from_month": "2026-01",
+                                               "to_month": "2026-12"}).json()
+    assert body["transactions_omitted"] is False
+    body = client.get("/api/overview", params={"from_month": "2025-12",
+                                               "to_month": "2026-12"}).json()
+    assert body["transactions"] is None and body["transactions_omitted"] is True
+    assert body["spending_centavos"] == 133390
+
+
+def test_bank_period_api(client):  # noqa: F811
+    body = client.get("/api/bank", params={"from_month": "2026-10",
+                                           "to_month": "2026-12"}).json()
+    assert [(m["month"], m["coverage"], m["expense_centavos"]) for m in body["months"]] == [
+        ("2026-10", "missing", None), ("2026-11", "full", 73200), ("2026-12", "full", 8990)]
+    assert body["missing_months"] == ["2026-10"] and body["partial_months"] == []
+    assert (body["income_centavos"], body["expense_centavos"], body["net_centavos"]) == (
+        502000, 82190, 502000 - 82190)
+    assert body["card_payment_centavos"] == 43200
+    nov = client.get("/api/bank/months/2026-11").json()
+    dec = client.get("/api/bank/months/2026-12").json()
+    assert body["transactions"] == nov["transactions"] + dec["transactions"]
+    assert [s["id"] for s in body["statements"]] == sorted(
+        {s["id"] for s in nov["statements"] + dec["statements"]})
+
+    income = client.get("/api/bank", params={"from_month": "2026-11", "to_month": "2026-12",
+                                             "treatment": "income"}).json()
+    assert income["filters_applied"] is True
+    assert income["income_centavos"] == 502000  # Filters narrow rows, not totals.
+    assert {t["treatment"] for t in income["transactions"]} == {"income"}
+
+
+def test_period_errors(client):  # noqa: F811
+    def get(path, start, end):
+        return client.get(path, params={"from_month": start, "to_month": end}).status_code
+
+    for path in ("/api/overview", "/api/bank"):
+        assert get(path, "2026-12", "2026-11") == 400  # Reversed.
+        assert get(path, "2016-12", "2026-12") == 400  # 121 months.
+        assert get(path, "2026-13", "2026-12") == 422
+        assert get(path, "2027-01", "2027-03") == 404  # Nothing covers it.
+        assert client.get(path).status_code == 422
+    assert get("/api/bank", "2026-09", "2026-10") == 404  # Card bill only, no bank data.
+    assert get("/api/overview", "2026-09", "2026-10") == 200
+
+
+def test_period_routes_require_a_session(engine):  # noqa: F811
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    anonymous = TestClient(create_app(engine))
+    params = {"from_month": "2026-11", "to_month": "2026-12"}
+    assert anonymous.get("/api/overview", params=params).status_code == 401
+    assert anonymous.get("/api/bank", params=params).status_code == 401

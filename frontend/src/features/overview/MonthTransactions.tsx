@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { components } from '../../api/schema';
 import { money, monthLabel } from '../../components/format';
+import { type MonthRange, periodLabel } from '../../components/period';
 import { formatDate, treatmentLabels } from '../bank/labels';
 
 type Row = components['schemas']['CombinedTransactionView'];
@@ -15,6 +16,8 @@ const cardKindLabels: Record<NonNullable<Row['card_kind']>, string | null> = {
 
 interface MonthTransactionsProps {
   month: string;
+  /** Period mode (D23): rows are each month's timeline in month order, under a month header. */
+  period?: MonthRange;
   rows: Row[];
   openCardMonth: (month: string) => void;
 }
@@ -28,9 +31,9 @@ function origin(row: Row): string {
 /**
  * Card rows of the bill due this month interleaved with the account rows posted this
  * month, in the order the API returns them. The API sorts and decides what counts; this
- * component only filters and displays.
+ * component only filters and displays. For a period, the months follow each other.
  */
-export function MonthTransactions({ month, rows, openCardMonth }: MonthTransactionsProps) {
+export function MonthTransactions({ month, period, rows, openCardMonth }: MonthTransactionsProps) {
   const [source, setSource] = useState<Source | ''>('');
   const [category, setCategory] = useState('');
   const [hideExcluded, setHideExcluded] = useState(false);
@@ -45,16 +48,22 @@ export function MonthTransactions({ month, rows, openCardMonth }: MonthTransacti
     (source === '' || row.source === source)
     && (category === '' || row.category_id === category)
     && !(hideExcluded && row.effect === 'excluded'));
-  const firstUndated = visible.findIndex((row) => row.occurred_on === null);
   const hasFilters = source !== '' || category !== '' || hideExcluded;
 
   return (
-    <section aria-label="Lançamentos do mês">
-      <h2>Lançamentos do mês</h2>
-      <p className="muted">
-        Compras da fatura com vencimento em {monthLabel(month)}, pela data da compra (que pode
-        ser do mês anterior), junto com os lançamentos da conta neste mês.
-      </p>
+    <section aria-label={period ? 'Lançamentos do período' : 'Lançamentos do mês'}>
+      <h2>{period ? 'Lançamentos do período' : 'Lançamentos do mês'}</h2>
+      {period ? (
+        <p className="muted">
+          Mês a mês, de {periodLabel(period)}: as compras da fatura com vencimento em cada mês,
+          pela data da compra, junto com os lançamentos da conta daquele mês.
+        </p>
+      ) : (
+        <p className="muted">
+          Compras da fatura com vencimento em {monthLabel(month)}, pela data da compra (que pode
+          ser do mês anterior), junto com os lançamentos da conta neste mês.
+        </p>
+      )}
       <div className="filters" role="group" aria-label="Filtros dos lançamentos">
         <label>
           Origem
@@ -90,7 +99,9 @@ export function MonthTransactions({ month, rows, openCardMonth }: MonthTransacti
       </div>
       {visible.length === 0 ? (
         <p className="muted">
-          {rows.length === 0 ? 'Nenhum lançamento neste mês.' : 'Nenhum lançamento corresponde aos filtros.'}
+          {rows.length === 0
+            ? `Nenhum lançamento neste ${period ? 'período' : 'mês'}.`
+            : 'Nenhum lançamento corresponde aos filtros.'}
         </p>
       ) : (
         <div className="table-scroll">
@@ -107,9 +118,19 @@ export function MonthTransactions({ month, rows, openCardMonth }: MonthTransacti
               {visible.map((row, index) => {
                 const kind = row.card_kind ? cardKindLabels[row.card_kind] : null;
                 const excluded = row.effect === 'excluded';
+                const previous = index > 0 ? visible[index - 1] : null;
+                const monthStart = Boolean(period) && previous?.month !== row.month;
+                // Undated installments end their month's block (no year is invented).
+                const undatedStart = row.occurred_on === null
+                  && (monthStart || !previous || previous.occurred_on !== null);
                 return (
                   <Fragment key={`${row.source}-${row.id}`}>
-                    {index === firstUndated && (
+                    {monthStart && (
+                      <tr className="group-row month-group">
+                        <th scope="rowgroup" colSpan={4}>{monthLabel(row.month)}</th>
+                      </tr>
+                    )}
+                    {undatedStart && (
                       <tr className="group-row">
                         <th scope="rowgroup" colSpan={4}>
                           Sem data da compra

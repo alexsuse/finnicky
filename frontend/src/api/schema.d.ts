@@ -230,6 +230,50 @@ export interface paths {
         patch: operations["patch_card_cardholder_api_cards__card_id__cardholder_patch"];
         trace?: never;
     };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview Period
+         * @description Card + bank over an inclusive range of months (D23).
+         *
+         *     400 for a reversed range or one over 120 months; 404 when every month is missing.
+         */
+        get: operations["overview_period_api_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bank Period
+         * @description Checking-account rows posted in an inclusive range of months (D23).
+         *
+         *     400 for a reversed or too long range; 404 when no month has a statement or rows.
+         */
+        get: operations["bank_period_api_bank_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank/months/{month}": {
         parameters: {
             query?: never;
@@ -457,6 +501,65 @@ export interface components {
             categories: components["schemas"]["Breakdown"][];
             /** Transactions */
             transactions: components["schemas"]["BankTransactionView"][];
+        };
+        /**
+         * BankPeriod
+         * @description Checking-account rows posted in an inclusive range of months (D13, D23).
+         *
+         *     Totals are sums over the covered months. Filters narrow ``transactions`` only, as in
+         *     GET /api/bank/months/{month}.
+         */
+        BankPeriod: {
+            /** From Month */
+            from_month: string;
+            /** To Month */
+            to_month: string;
+            /**
+             * Currency
+             * @default BRL
+             * @constant
+             */
+            currency: "BRL";
+            /** Months */
+            months: components["schemas"]["BankPeriodMonth"][];
+            /** Missing Months */
+            missing_months: string[];
+            /** Partial Months */
+            partial_months: string[];
+            /** Statements */
+            statements: components["schemas"]["BankStatementSummary"][];
+            /** Income Centavos */
+            income_centavos: number;
+            /** Expense Centavos */
+            expense_centavos: number;
+            /** Transfer Centavos */
+            transfer_centavos: number;
+            /** Card Payment Centavos */
+            card_payment_centavos: number;
+            /** Net Centavos */
+            net_centavos: number;
+            /** Filters Applied */
+            filters_applied: boolean;
+            /** Categories */
+            categories: components["schemas"]["Breakdown"][];
+            /** Transactions */
+            transactions: components["schemas"]["BankTransactionView"][];
+        };
+        /** BankPeriodMonth */
+        BankPeriodMonth: {
+            /** Month */
+            month: string;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "full" | "partial" | "missing";
+            /** Income Centavos */
+            income_centavos: number | null;
+            /** Expense Centavos */
+            expense_centavos: number | null;
+            /** Net Centavos */
+            net_centavos: number | null;
         };
         /** BankStatementSummary */
         BankStatementSummary: {
@@ -686,6 +789,68 @@ export interface components {
             unreviewed_merchants: number;
         };
         /**
+         * CombinedPeriod
+         * @description The combined month over an inclusive range of months (D23).
+         *
+         *     Totals are sums over the months that have each source; missing months are listed, not
+         *     counted as zero, and ``status`` is complete only when every month is. ``transactions``
+         *     concatenates each month's timeline in month order (GET /api/overview/{month}); it is
+         *     null with ``transactions_omitted`` for periods longer than 12 months.
+         */
+        CombinedPeriod: {
+            /** From Month */
+            from_month: string;
+            /** To Month */
+            to_month: string;
+            /**
+             * Currency
+             * @default BRL
+             * @constant
+             */
+            currency: "BRL";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial" | "missing";
+            /** Months */
+            months: components["schemas"]["PeriodMonthView"][];
+            /** Missing Card Months */
+            missing_card_months: string[];
+            /** Missing Bank Months */
+            missing_bank_months: string[];
+            /** Partial Bank Months */
+            partial_bank_months: string[];
+            /** Card Spending Centavos */
+            card_spending_centavos: number;
+            /** Bank Expense Centavos */
+            bank_expense_centavos: number;
+            /** Bank Income Centavos */
+            bank_income_centavos: number;
+            /** Bank Transfer Centavos */
+            bank_transfer_centavos: number;
+            /** Card Payment Centavos */
+            card_payment_centavos: number;
+            /** Spending Centavos */
+            spending_centavos: number;
+            /** Income Centavos */
+            income_centavos: number;
+            /** Net Centavos */
+            net_centavos: number;
+            /** Categories */
+            categories: components["schemas"]["Breakdown"][];
+            /** Bills */
+            bills: components["schemas"]["PeriodBillView"][];
+            /** Payments */
+            payments: components["schemas"]["PeriodPaymentView"][];
+            /** Unreviewed Merchants */
+            unreviewed_merchants: number;
+            /** Transactions */
+            transactions: components["schemas"]["CombinedTransactionView"][] | null;
+            /** Transactions Omitted */
+            transactions_omitted: boolean;
+        };
+        /**
          * CombinedTransactionView
          * @description One row of the integrated month: a card row of the bill due this month, or a bank
          *     row posted this month.
@@ -704,6 +869,8 @@ export interface components {
              * @enum {string}
              */
             source: "card" | "bank";
+            /** Month */
+            month: string;
             /** Occurred On */
             occurred_on: string | null;
             /** Raw Date */
@@ -1056,6 +1223,74 @@ export interface components {
             category?: string | null;
             /** Months */
             months: components["schemas"]["MonthPoint"][];
+        };
+        /**
+         * PeriodBillView
+         * @description A card bill due in the period. Amounts due are listed per bill, never summed.
+         */
+        PeriodBillView: {
+            /** Card Statement Id */
+            card_statement_id: string;
+            /** Card Month */
+            card_month: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Amount Due Centavos */
+            amount_due_centavos: number;
+            /** Paid Centavos */
+            paid_centavos: number | null;
+            /** Paid On */
+            paid_on: string | null;
+            /** Payment In Period */
+            payment_in_period: boolean;
+        };
+        /**
+         * PeriodMonthView
+         * @description One month of a combined period; a missing source has null amounts (never zero).
+         */
+        PeriodMonthView: {
+            /** Month */
+            month: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial" | "missing";
+            /** Card Spending Centavos */
+            card_spending_centavos: number | null;
+            /** Bank Expense Centavos */
+            bank_expense_centavos: number | null;
+            /** Bank Income Centavos */
+            bank_income_centavos: number | null;
+            /**
+             * Bank Coverage
+             * @enum {string}
+             */
+            bank_coverage: "full" | "partial" | "missing";
+        };
+        /**
+         * PeriodPaymentView
+         * @description A linked card payment posted in the period; its bill may be due outside it.
+         */
+        PeriodPaymentView: {
+            /** Card Statement Id */
+            card_statement_id: string;
+            /** Card Month */
+            card_month: string;
+            /** Amount Due Centavos */
+            amount_due_centavos: number;
+            /** Paid Centavos */
+            paid_centavos: number;
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+            /** Bill In Period */
+            bill_in_period: boolean;
         };
         /** SessionResponse */
         SessionResponse: {
@@ -1881,6 +2116,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    overview_period_api_overview_get: {
+        parameters: {
+            query: {
+                from_month: string;
+                to_month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CombinedPeriod"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    bank_period_api_bank_get: {
+        parameters: {
+            query: {
+                from_month: string;
+                to_month: string;
+                category_id?: string | null;
+                treatment?: ("expense" | "income" | "transfer" | "card_payment") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPeriod"];
                 };
             };
             /** @description Bad Request */

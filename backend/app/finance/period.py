@@ -1,20 +1,17 @@
-"""PROTOTYPE for docs/period-selection-study.md: a combined period (a range of months).
+"""Combined and checking-account periods: an inclusive range of months (D23).
 
-Not wired to any route, not part of the API contract and not used by any view. It exists to
-test the study's semantics on synthetic data and to measure range queries against the
-per-month aggregation that GET /api/months performs today.
-
-Definitions (see the study): a period is the union of its months. Card bills count in their
-due month and bank rows in their posting month (D01, D13), so every counted row belongs to
-exactly one month and period totals equal the sum of the monthly combined totals (D14). What
-does not add up month by month is handled explicitly:
+A period is the union of its months. Card bills count in their due month and bank rows in
+their posting month (D01, D13), so every counted row belongs to exactly one month and period
+totals equal the sum of the monthly combined totals (D14). What does not add up month by
+month is handled explicitly:
 
 - amounts due are listed per bill and never summed (a carried balance appears in two bills);
 - unreviewed merchants are a set union, not a sum of monthly counts;
 - months without a source are listed as missing, never counted as zero;
 - a bank month is "partial" when accepted statements cover only some of its days.
 
-All amounts are integer centavos. Never log descriptions or amounts from here.
+Design and measurements: docs/period-selection-study.md. All amounts are integer centavos.
+Never log descriptions or amounts from here.
 """
 
 from __future__ import annotations
@@ -27,7 +24,17 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import Breakdown, CombinedTransactionView
+from app.api.schemas import (
+    BankPeriod,
+    BankPeriodMonth,
+    BankStatementSummary,
+    Breakdown,
+    CombinedTransactionView,
+    PeriodBillView,
+    PeriodMonthView,
+    PeriodPaymentView,
+)
+from app.api.schemas import CombinedPeriod as CombinedPeriodSchema
 from app.finance.bank import (
     ACCEPTED,
     CARD_PAYMENT,
@@ -334,5 +341,157 @@ def combined_period(
         bills=period_bills,
         payments=payments,
         unreviewed_merchants=len(unreviewed),
+        transactions=transactions,
+    )
+
+
+# --- API views (D23) ----------------------------------------------------------------------
+
+TIMELINE_MAX_MONTHS = 12  # Longer periods omit the row timeline (thousands of rows).
+
+
+def combined_period_view(
+    db: Session, from_month: str, to_month: str
+) -> CombinedPeriodSchema | None:
+    """GET /api/overview?from_month&to_month. None when every month is missing."""
+    months = month_range(from_month, to_month)
+    period = combined_period(
+        db, from_month, to_month, include_transactions=len(months) <= TIMELINE_MAX_MONTHS
+    )
+    if period.status == "missing":
+        return None
+    return CombinedPeriodSchema(
+        from_month=period.from_month,
+        to_month=period.to_month,
+        status=period.status,
+        months=[
+            PeriodMonthView(
+                month=m.month,
+                status=m.status,
+                card_spending_centavos=m.card_spending,
+                bank_expense_centavos=m.bank_expense,
+                bank_income_centavos=m.bank_income,
+                bank_coverage=m.bank_coverage,
+            )
+            for m in period.months
+        ],
+        missing_card_months=period.missing_card_months,
+        missing_bank_months=period.missing_bank_months,
+        partial_bank_months=period.partial_bank_months,
+        card_spending_centavos=period.card_spending,
+        bank_expense_centavos=period.bank_expense,
+        bank_income_centavos=period.bank_income,
+        bank_transfer_centavos=period.bank_transfer,
+        card_payment_centavos=period.card_payment,
+        spending_centavos=period.spending,
+        income_centavos=period.income,
+        net_centavos=period.net,
+        categories=period.categories,
+        bills=[
+            PeriodBillView(
+                card_statement_id=b.statement_id,
+                card_month=b.month,
+                due_date=b.due_date,
+                amount_due_centavos=b.amount_due,
+                paid_centavos=b.paid,
+                paid_on=b.paid_on,
+                payment_in_period=b.payment_in_period,
+            )
+            for b in period.bills
+        ],
+        payments=[
+            PeriodPaymentView(
+                card_statement_id=p.card_statement_id,
+                card_month=p.card_month,
+                amount_due_centavos=p.amount_due,
+                paid_centavos=p.paid,
+                paid_on=p.paid_on,
+                bill_in_period=p.bill_in_period,
+            )
+            for p in period.payments
+        ],
+        unreviewed_merchants=period.unreviewed_merchants,
+        transactions=period.transactions,
+        transactions_omitted=period.transactions is None,
+    )
+
+
+def bank_period(
+    db: Session,
+    from_month: str,
+    to_month: str,
+    *,
+    category_id: str | None = None,
+    treatment: str | None = None,
+) -> BankPeriod | None:
+    """GET /api/bank?from_month&to_month: the month reports of the range, combined.
+
+    Built from ``bank_month`` per month so a period of one month is exactly that month's
+    Extrato. None when no month in the range has bank coverage.
+    """
+    months = month_range(from_month, to_month)
+    reports = {
+        month: bank_month(db, month, category_id=category_id, treatment=treatment)
+        for month in months
+    }
+    if all(report is None for report in reports.values()):
+        return None
+    first, _ = _month_bounds(months[0])
+    _, last = _month_bounds(months[-1])
+    periods = [
+        (start, end)
+        for start, end in db.execute(
+            select(BankStatement.period_start, BankStatement.period_end).where(
+                BankStatement.status == ACCEPTED,
+                BankStatement.period_start <= last,
+                BankStatement.period_end >= first,
+            )
+        )
+    ]
+    row_months = {month for month, report in reports.items() if report is not None}
+    coverage = _bank_coverage(months, periods, row_months)
+
+    categories: dict[tuple[str, str], int] = defaultdict(int)
+    statements: dict[str, BankStatementSummary] = {}
+    transactions = []
+    totals = defaultdict(int)
+    points = []
+    for month in months:
+        report = reports[month]
+        if report is None:
+            points.append(BankPeriodMonth(
+                month=month, coverage=coverage[month],
+                income_centavos=None, expense_centavos=None, net_centavos=None,
+            ))
+            continue
+        # A month report exists, so it is at least partially covered.
+        month_coverage = "full" if coverage[month] == "full" else "partial"
+        points.append(BankPeriodMonth(
+            month=month, coverage=month_coverage,
+            income_centavos=report.income_centavos,
+            expense_centavos=report.expense_centavos,
+            net_centavos=report.net_centavos,
+        ))
+        for key in ("income", "expense", "transfer", "card_payment"):
+            totals[key] += getattr(report, f"{key}_centavos")
+        for item in report.categories:
+            categories[(item.id, item.label)] += item.amount_centavos
+        for statement in report.statements:
+            statements.setdefault(statement.id, statement)
+        transactions.extend(report.transactions)
+    return BankPeriod(
+        from_month=months[0],
+        to_month=months[-1],
+        months=points,
+        missing_months=[p.month for p in points if p.income_centavos is None],
+        partial_months=[p.month for p in points if p.coverage == "partial"],
+        statements=sorted(statements.values(), key=lambda s: (s.period_start, s.id)),
+        income_centavos=totals["income"],
+        expense_centavos=totals["expense"],
+        transfer_centavos=totals["transfer"],
+        card_payment_centavos=totals["card_payment"],
+        net_centavos=totals["income"] - totals["expense"],
+        filters_applied=category_id is not None or treatment is not None,
+        categories=_breakdown(categories),
         transactions=transactions,
     )

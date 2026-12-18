@@ -21,6 +21,7 @@ were handled in order in the coordinator checkout.
 | ING-04 | Itaú OFX import and card-payment matching | FND-03 | OFX adapter and bank persistence | Integrated |
 | RPT-02 | Bank month, combined month, categorization API | FND-03 | Bank reporting and classification API | Integrated |
 | UI-03 | Statement and combined month views, categorization flow | FND-03 | Browser views | Integrated |
+| PER-01 | Period selection in Visão geral and Extrato (D23) | RPT-02, UI-03 | Coordinator | Integrated; private sample verified |
 
 ## Issue acceptance and bounded runs
 
@@ -121,6 +122,18 @@ Extrato view, combined month view (both with month navigation), and a categoriza
 flow that works through the merchant queue with progress. Import view accepts OFX.
 
 ## Handoff / evidence ledger
+
+### PER-01 (2026-12-18)
+- Study and prototype on PR #2 (`docs/period-selection-study.md`); implemented by the
+  coordinator on the same branch: `app/finance/period.py`, GET /api/overview and
+  GET /api/bank with `from_month`/`to_month`, `CombinedTransactionView.month`, the
+  Mês | Período selector, period modes of Visão geral and Extrato, D23.
+- Checks: backend pytest and ruff; private fixtures (now also checking that the imported
+  range as one period equals the sum of its months; the synthetic baseline test now
+  asserts its invariants); frontend typecheck, build and Playwright 3 specs
+  (`period.spec.ts` new).
+- Follow-ups: owner review of the D23 defaults; Extrato rows are not grouped by month in
+  period mode (dates show the month).
 
 ### FND-03 / ING-04 / RPT-02 / UI-03 (2026-12-14)
 - FND-03 `0383add` (coordinator): bank schema, migration 7b1d4f6a2c90, content dispatch,

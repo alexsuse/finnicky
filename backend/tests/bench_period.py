@@ -1,9 +1,9 @@
-"""PROTOTYPE benchmark for docs/period-selection-study.md. SYNTHETIC generated data only.
+"""Benchmark for docs/period-selection-study.md. SYNTHETIC generated data only.
 
 Compares the per-month aggregation that GET /api/months and GET /api/overview/{month} do
-today with the range queries of app.finance.period_prototype. Not collected by pytest.
+today with the range queries of app.finance.period. Not collected by pytest.
 
-    python -m tests.bench_period_prototype [card_rows_per_bill] [bank_rows_per_month]
+    python -m tests.bench_period [card_rows_per_bill] [bank_rows_per_month]
 
 Writes a throwaway SQLite file in the system temp directory and deletes it afterwards.
 """
@@ -20,7 +20,7 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from app.finance.bank import combined_month, history_point
-from app.finance.period_prototype import combined_period, month_range
+from app.finance.period import combined_period, month_range
 from app.storage.database import make_engine
 from app.storage.models import (
     Account,

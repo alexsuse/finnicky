@@ -13,6 +13,7 @@ export default defineConfig({
   projects: [
     { name: 'bills', testMatch: 'synthetic.spec.ts' },
     { name: 'bank', testMatch: 'bank.spec.ts', dependencies: ['bills'] },
+    { name: 'period', testMatch: 'period.spec.ts', dependencies: ['bank'] },
   ],
   webServer: {
     command: 'python -m uv run python -m tests.serve_synthetic_e2e',

@@ -130,3 +130,23 @@ footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 .import-status-failed { color: #7a201a; background: #fbeae8; border-color: #e6b8b3; }
 .import-warnings { margin: 8px 0 0; padding: 8px 12px 8px 28px; border-left: 3px solid #b68531; background: #fbf5e6; color: #624d20; font-size: 14px; }
 .import-errors { margin: 12px 0; padding: 12px 16px 12px 32px; background: #fbeae8; border: 1px solid #e6b8b3; border-radius: 8px; color: #7a201a; font-size: 14px; }
+/* Period selection (D23). */
+.period-nav { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.mode-toggle { display: inline-flex; gap: 0; }
+.mode-toggle button { padding: 6px 14px; font-size: 14px; }
+.mode-toggle button:first-child { border-radius: 8px 0 0 8px; }
+.mode-toggle button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.preset-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.chip { padding: 4px 12px; border-radius: 16px; font-size: 13px; }
+.period-warning, .period-note { margin-bottom: 20px; }
+.status-chip { display: inline-block; padding: 1px 9px; border-radius: 12px; border: 1px solid; font-size: 12px; font-weight: 600; }
+.status-complete { color: #145e3d; background: #e6f2ea; border-color: #a9cdb6; }
+.status-partial { color: #624d20; background: #f3e8c9; border-color: #dcc68c; }
+.status-missing { color: #50655e; background: #edf0ea; border-color: #becac4; }
+.month-group th { background: #e9efe9; font-size: 14px; font-weight: 700; }
+@media (max-width: 680px) {
+  .period-nav { align-items: stretch; width: 100%; }
+  .period-nav .month-nav { flex-wrap: wrap; }
+  .period-nav .month-nav label { flex: 1 1 120px; }
+  .preset-chips { justify-content: flex-start; }
+}

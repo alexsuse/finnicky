@@ -394,6 +394,7 @@ def _interleave(card, bank) -> list[CombinedTransactionView]:
         view = CombinedTransactionView(
             id=row.id,
             source="card",
+            month=card.month,
             occurred_on=row.purchase_date,
             raw_date=row.raw_date,
             description=row.description,
@@ -415,6 +416,7 @@ def _interleave(card, bank) -> list[CombinedTransactionView]:
         view = CombinedTransactionView(
             id=row.id,
             source="bank",
+            month=row.month,
             occurred_on=row.posted_date,
             raw_date=row.raw_posted,
             description=row.description,
