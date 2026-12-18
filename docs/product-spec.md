@@ -48,8 +48,16 @@ so a month's history equals its Visão geral. Open any month's card detail, stat
 overview. A month without an accepted bill or covering statement shows that source as
 missing (null, labelled, a gap in the chart), never as zero; a month with only one source
 is marked partial, and a month with neither is missing.
+The default view is combined (card bills and checking account together); "Só cartões" and
+"Só conta" show one source. The default window runs from the first to the last month with
+any accepted card bill or bank statement (the latest 120 months when there are more);
+months without data inside it still show as missing. "Todo o período" returns to that
+window after the owner picks other months. A category choice shows that category's
+monthly spending across the window: card spending by due month (purchases, fees and IOF
+minus refunds) plus account expenses by posting month, per source and combined; "Todas as
+categorias" is the default.
 Acceptance: history totals match unfiltered detail and the combined month, and never
-hide gaps as zeroes.
+hide gaps as zeroes; a month's category amounts add up to its spending.
 
 ## Checking accounts and the combined month (D13-D16)
 - Checking-account rows come from Itaú OFX statements and report in the calendar month

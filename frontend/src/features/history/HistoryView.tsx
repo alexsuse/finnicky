@@ -160,7 +160,7 @@ export function HistoryView({ openCardMonth, openBankMonth, openOverview }: Hist
       <button
         type="button"
         className="text-button"
-        aria-label={`Cartões em ${monthLabel(point.month)}: ${money(value)}. Abrir mês em detalhe`}
+        aria-label={`Cartões em ${monthLabel(point.month)}: ${money(value)}. Abrir cartão de crédito`}
         onClick={() => openCardMonth(point.month)}
       >
         {money(value)}

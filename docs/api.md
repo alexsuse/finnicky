@@ -13,7 +13,8 @@ binding from server configuration.
 | Method and path | Behavior |
 | --- | --- |
 | GET /api/health | Process health and demo marker; not database readiness |
-| GET /api/months?from_month=YYYY-MM&to_month=YYYY-MM | Inclusive history; max 120 months; defaults fixture range; missing month total is null |
+| GET /api/months?from_month=YYYY-MM&to_month=YYYY-MM&category_id= | Inclusive history; max 120 months; defaults fixture range; missing month total is null; optional category series |
+| GET /api/months/range | First and last month with an accepted bill or bank statement (null when none) and `max_months` (120) |
 | GET /api/months/{month} | Detail with optional cardholder_id, category_id and card_id filters. Returns 404 if no accepted statement. |
 
 History returns currency, month points, statement counts and category, card and
@@ -28,7 +29,21 @@ income), `net_centavos` (income - combined spending) and `combined_categories`.
 `combined_status` is `complete` (bill and statement), `partial` (one source; the other
 counts as nothing, as in the overview, so income is 0 for a bill-only month) or `missing`
 (neither; combined amounts are null and categories empty). Transfers and card payments
-are neither spending nor income (D14). Card totals use the stored card ID. A printed label can appear
+are neither spending nor income (D14).
+With `category_id`, the response echoes `category_id` and `category` (its name) and each
+point adds `category_card_centavos` (that category's card spending by due month; null
+without an accepted bill), `category_bank_centavos` (its bank expenses by posting month;
+null without a covering statement) and `category_spending_centavos` (their sum, the
+missing source counting as nothing; null only when both are missing). They come from the
+same unfiltered month reports, so a month's category amounts add up to
+`combined_spending_centavos`. Without `category_id` these fields are null. An unknown
+category is 422.
+GET /api/months/range returns `first_month` and `last_month`: the earliest and latest
+month with an accepted card bill (due month) or an accepted bank statement (every month of
+its period and the posting month of its rows), null when nothing is accepted; bills and
+statements under review do not count. Months between them may still be missing.
+`max_months` is the history's range limit; a client wanting the whole window asks for the
+latest `max_months` months when it is longer. Card totals use the stored card ID. A printed label can appear
 without a confirmed cardholder identity. Account-level transactions use a separate row.
 Detail returns all-statement amount due, filtered spending, whether filters are applied,
 breakdowns and transactions. Null cardholder IDs mean unassigned; the filter value
