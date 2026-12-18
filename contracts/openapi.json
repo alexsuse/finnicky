@@ -2249,6 +2249,13 @@
             "type": "array",
             "title": "Card Payments"
           },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/CombinedTransactionView"
+            },
+            "type": "array",
+            "title": "Transactions"
+          },
           "unreviewed_merchants": {
             "type": "integer",
             "title": "Unreviewed Merchants"
@@ -2268,10 +2275,183 @@
           "net_centavos",
           "categories",
           "card_payments",
+          "transactions",
           "unreviewed_merchants"
         ],
         "title": "CombinedMonth",
         "description": "Card spending by due month plus bank expenses by posting month."
+      },
+      "CombinedTransactionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "card",
+              "bank"
+            ],
+            "title": "Source"
+          },
+          "occurred_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred On"
+          },
+          "raw_date": {
+            "type": "string",
+            "title": "Raw Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "merchant_key": {
+            "type": "string",
+            "title": "Merchant Key"
+          },
+          "amount_centavos": {
+            "type": "integer",
+            "title": "Amount Centavos"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "spending",
+              "income",
+              "excluded"
+            ],
+            "title": "Effect"
+          },
+          "category_id": {
+            "type": "string",
+            "title": "Category Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "cardholder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardholder"
+          },
+          "card_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "purchase",
+                  "fee",
+                  "iof",
+                  "refund"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Kind"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "expense",
+                  "income",
+                  "transfer",
+                  "card_payment"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatment"
+          },
+          "installment_current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment Current"
+          },
+          "installment_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment Total"
+          },
+          "card_statement_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Statement Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "occurred_on",
+          "raw_date",
+          "description",
+          "merchant_key",
+          "amount_centavos",
+          "effect",
+          "category_id",
+          "category",
+          "last4",
+          "cardholder",
+          "card_kind",
+          "treatment",
+          "installment_current",
+          "installment_total",
+          "card_statement_month"
+        ],
+        "title": "CombinedTransactionView",
+        "description": "One row of the integrated month: a card row of the bill due this month, or a bank\nrow posted this month.\n\n``amount_centavos`` is signed from the owner's side: negative is money out (card\npurchases, fees, IOF, bank debits), positive is money in (card refunds, bank credits).\n``effect`` says how the row counts: rows with \"spending\" add up to -spending and rows\nwith \"income\" add up to income. \"excluded\" rows (transfers and the bank debit that pays\na card bill) count as neither, because the bill's purchases are already listed (D14)."
       },
       "ErrorDetail": {
         "properties": {

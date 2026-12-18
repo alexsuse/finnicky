@@ -221,6 +221,8 @@ def run_import(documents: dict[str, bytes], order: list[str], workdir: Path) -> 
                     "overview_category_sum_centavos": sum(
                         c["amount_centavos"] for c in overview["categories"]
                     ),
+                    "overview_rows": _overview_rows(overview["transactions"]),
+                    "bank_row_count": len(bank["transactions"]),
                     "card_payments": sorted(
                         (p["card_month"], p["amount_due_centavos"], p["paid_centavos"])
                         for p in overview["card_payments"]
@@ -243,6 +245,19 @@ def run_import(documents: dict[str, bytes], order: list[str], workdir: Path) -> 
         return {"files": files, "reupload": reupload, "months": report}
     finally:
         engine.dispose()
+
+
+def _overview_rows(rows: list[dict]) -> dict:
+    """Integrated-month invariants: sums by effect, counts and date order."""
+    dates = [r["occurred_on"] for r in rows]
+    dated = [d for d in dates if d is not None]
+    return {
+        "spending_centavos": -sum(r["amount_centavos"] for r in rows if r["effect"] == "spending"),
+        "income_centavos": sum(r["amount_centavos"] for r in rows if r["effect"] == "income"),
+        "card_count": sum(r["source"] == "card" for r in rows),
+        "bank_count": sum(r["source"] == "bank" for r in rows),
+        "ordered": dated == sorted(dated) and dates[: len(dated)] == dated,
+    }
 
 
 def expectations_from(observed: dict, order: list[str]) -> dict:

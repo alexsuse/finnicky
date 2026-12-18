@@ -663,8 +663,63 @@ export interface components {
             categories: components["schemas"]["Breakdown"][];
             /** Card Payments */
             card_payments: components["schemas"]["CardPaymentView"][];
+            /** Transactions */
+            transactions: components["schemas"]["CombinedTransactionView"][];
             /** Unreviewed Merchants */
             unreviewed_merchants: number;
+        };
+        /**
+         * CombinedTransactionView
+         * @description One row of the integrated month: a card row of the bill due this month, or a bank
+         *     row posted this month.
+         *
+         *     ``amount_centavos`` is signed from the owner's side: negative is money out (card
+         *     purchases, fees, IOF, bank debits), positive is money in (card refunds, bank credits).
+         *     ``effect`` says how the row counts: rows with "spending" add up to -spending and rows
+         *     with "income" add up to income. "excluded" rows (transfers and the bank debit that pays
+         *     a card bill) count as neither, because the bill's purchases are already listed (D14).
+         */
+        CombinedTransactionView: {
+            /** Id */
+            id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "card" | "bank";
+            /** Occurred On */
+            occurred_on: string | null;
+            /** Raw Date */
+            raw_date: string;
+            /** Description */
+            description: string;
+            /** Merchant Key */
+            merchant_key: string;
+            /** Amount Centavos */
+            amount_centavos: number;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "spending" | "income" | "excluded";
+            /** Category Id */
+            category_id: string;
+            /** Category */
+            category: string;
+            /** Last4 */
+            last4: string | null;
+            /** Cardholder */
+            cardholder: string | null;
+            /** Card Kind */
+            card_kind: ("purchase" | "fee" | "iof" | "refund") | null;
+            /** Treatment */
+            treatment: ("expense" | "income" | "transfer" | "card_payment") | null;
+            /** Installment Current */
+            installment_current: number | null;
+            /** Installment Total */
+            installment_total: number | null;
+            /** Card Statement Month */
+            card_statement_month: string | null;
         };
         /** ErrorDetail */
         ErrorDetail: {

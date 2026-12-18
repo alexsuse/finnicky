@@ -175,6 +175,36 @@ class CardPaymentView(BaseModel):
     paid_on: date | None
 
 
+class CombinedTransactionView(BaseModel):
+    """One row of the integrated month: a card row of the bill due this month, or a bank
+    row posted this month.
+
+    ``amount_centavos`` is signed from the owner's side: negative is money out (card
+    purchases, fees, IOF, bank debits), positive is money in (card refunds, bank credits).
+    ``effect`` says how the row counts: rows with "spending" add up to -spending and rows
+    with "income" add up to income. "excluded" rows (transfers and the bank debit that pays
+    a card bill) count as neither, because the bill's purchases are already listed (D14).
+    """
+
+    id: str
+    source: Literal["card", "bank"]
+    occurred_on: date | None  # Purchase date (card) or posting date (bank); None if unknown.
+    raw_date: str  # As printed; card installments may have no year.
+    description: str
+    merchant_key: str
+    amount_centavos: int
+    effect: Literal["spending", "income", "excluded"]
+    category_id: str
+    category: str
+    last4: str | None  # Card or account final digits.
+    cardholder: str | None  # Card rows only.
+    card_kind: Literal["purchase", "fee", "iof", "refund"] | None  # Card rows only.
+    treatment: Treatment | None  # Bank rows only.
+    installment_current: int | None
+    installment_total: int | None
+    card_statement_month: str | None  # Bank card-payment rows: the bill they pay.
+
+
 class CombinedMonth(BaseModel):
     """Card spending by due month plus bank expenses by posting month."""
 
@@ -191,6 +221,9 @@ class CombinedMonth(BaseModel):
     net_centavos: int
     categories: list[Breakdown]  # Card spending + bank expenses by category.
     card_payments: list[CardPaymentView]  # Bills whose payment was posted this month.
+    # Card rows of the bill due this month and bank rows posted this month, by date; card
+    # rows without a known purchase date come last, in bill order. Always unfiltered.
+    transactions: list[CombinedTransactionView]
     unreviewed_merchants: int
 
 

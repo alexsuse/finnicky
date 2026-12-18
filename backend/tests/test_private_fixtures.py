@@ -107,6 +107,16 @@ def _check_invariants(observed: dict) -> list[str]:
             failures.append(f"{month}: combined spending != card + bank")
         if entry["overview_category_sum_centavos"] != overview["spending_centavos"]:
             failures.append(f"{month}: combined categories != spending")
+        rows = entry["overview_rows"]
+        if rows["spending_centavos"] != overview["spending_centavos"]:
+            failures.append(f"{month}: integrated rows != combined spending")
+        if rows["income_centavos"] != overview["income_centavos"]:
+            failures.append(f"{month}: integrated rows != combined income")
+        card_count = entry.get("card", {}).get("transaction_count", 0)
+        if (rows["card_count"], rows["bank_count"]) != (card_count, entry["bank_row_count"]):
+            failures.append(f"{month}: integrated rows miss card or bank rows")
+        if not rows["ordered"]:
+            failures.append(f"{month}: integrated rows out of date order")
     return failures
 
 

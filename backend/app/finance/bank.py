@@ -22,6 +22,7 @@ from app.api.schemas import (
     CategorizationQueue,
     CategorySuggestion,
     CombinedMonth,
+    CombinedTransactionView,
     MerchantClassificationResult,
     MerchantSummary,
     MerchantTransactions,
@@ -264,7 +265,63 @@ def combined_month(db: Session, month: str) -> CombinedMonth | None:
             for row, bill in payments
         ],
         unreviewed_merchants=len(unreviewed),
+        transactions=_interleave(card, bank),
     )
+
+
+_BANK_EFFECT = {"expense": "spending", "income": "income"}
+
+
+def _interleave(card, bank) -> list[CombinedTransactionView]:
+    """Card rows of the due-month bill and bank rows of the posting month, by date.
+
+    Same-day rows keep card before bank and each source's own order. Card rows without a
+    purchase date (installments whose year is not printed) go last; no year is invented.
+    """
+    rows: list[tuple[tuple, CombinedTransactionView]] = []
+    for index, row in enumerate(card.transactions if card else []):
+        view = CombinedTransactionView(
+            id=row.id,
+            source="card",
+            occurred_on=row.purchase_date,
+            raw_date=row.raw_date,
+            description=row.description,
+            merchant_key=row.merchant_key,
+            amount_centavos=-row.amount_centavos,
+            effect="spending",
+            category_id=row.category_id,
+            category=row.category,
+            last4=row.card_last4,
+            cardholder=row.cardholder,
+            card_kind=row.kind,
+            treatment=None,
+            installment_current=row.installment_current,
+            installment_total=row.installment_total,
+            card_statement_month=None,
+        )
+        rows.append(((row.purchase_date is None, row.purchase_date or date.min, 0, index), view))
+    for index, row in enumerate(bank.transactions if bank else []):
+        view = CombinedTransactionView(
+            id=row.id,
+            source="bank",
+            occurred_on=row.posted_date,
+            raw_date=row.raw_posted,
+            description=row.description,
+            merchant_key=row.merchant_key,
+            amount_centavos=row.amount_centavos,
+            effect=_BANK_EFFECT.get(row.treatment, "excluded"),
+            category_id=row.category_id,
+            category=row.category,
+            last4=row.account_last4,
+            cardholder=None,
+            card_kind=None,
+            treatment=row.treatment,
+            installment_current=None,
+            installment_total=None,
+            card_statement_month=row.card_statement_month,
+        )
+        rows.append(((False, row.posted_date, 1, index), view))
+    return [view for _, view in sorted(rows, key=lambda item: item[0])]
 
 
 # --- Merchant categorization (D12, D16) ---

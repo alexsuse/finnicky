@@ -61,6 +61,11 @@ unconfirmed printed names by the corresponding card ID.
 - GET /api/overview/{month} (RPT-02): combined month. Card spending by due month plus
   bank expenses by posting month, bank income, net, merged categories, bills paid this
   month, and the count of unreviewed merchants. 404 when neither source covers the month.
+  `transactions` interleaves the card rows of the bill due that month with the bank rows
+  posted that month, by date (purchase date or posting date); card rows without a known
+  purchase date come last, raw date preserved. Amounts are signed from the owner's side
+  (negative = money out) and `effect` is spending, income or excluded (transfers and the
+  bank debit that pays a bill), so spending rows sum to -spending and income rows to income.
 - GET /api/categorization/merchants?status=pending|all&limit=N (RPT-02): merchants across
   card and bank rows ordered by total absolute amount, each with sources, count, current
   category, bank treatment, and whether an owner rule exists.

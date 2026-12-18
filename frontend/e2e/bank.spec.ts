@@ -59,6 +59,19 @@ test('owner imports a synthetic OFX statement and reviews the combined month', a
   await expect(page.getByRole('region', { name: 'Faturas pagas neste mês', exact: true }))
     .toContainText('dezembro de 2026');
 
+  // Integrated month: the December bill's card rows interleaved with December account rows.
+  const integrated = page.getByRole('region', { name: 'Lançamentos do mês', exact: true });
+  const integratedRows = integrated.getByRole('row');
+  const billPayment = integratedRows.filter({ hasText: 'SINTETICO DEB AUTOMATICO' });
+  await expect(billPayment).toContainText('Pagamento de fatura: não conta como gasto');
+  await expect(billPayment).toContainText('-R$ 432,00');
+  await expect(integrated.getByRole('rowheader', { name: /Sem data da compra/ })).toBeVisible();
+  await expect(integratedRows.filter({ hasText: 'Cartão final' }).first()).toBeVisible();
+  await integrated.getByRole('combobox', { name: 'Origem' }).selectOption({ label: 'Só conta' });
+  await expect(integratedRows).toHaveCount(5); // header + 4 December account rows
+  await integrated.getByLabel('Ocultar transferências e pagamentos de fatura').check();
+  await expect(integratedRows).toHaveCount(3); // header + pharmacy purchase and its refund
+
   await page.getByRole('button', { name: 'Categorizar agora' }).click();
   await expect(page.getByRole('heading', { name: 'Categorizar estabelecimentos' })).toBeVisible();
   await page.getByRole('region', { name: 'Fila de estabelecimentos', exact: true })

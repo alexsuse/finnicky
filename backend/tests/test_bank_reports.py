@@ -498,3 +498,43 @@ def test_merchant_transactions_preview_errors(client):
     del client.headers["X-CSRF-Token"]
     assert client.post("/api/merchant-transactions",
                        json={"merchant_key": "loja exemplo"}).status_code == 403
+
+
+def test_combined_month_interleaves_due_bill_and_bank_rows(client):
+    """Order, signs and effects specified by hand from the synthetic ledger and OFX rows."""
+    rows = client.get("/api/overview/2026-12").json()["transactions"]
+    assert [(r["id"], r["occurred_on"], r["amount_centavos"], r["effect"]) for r in rows] == [
+        ("d1", "2026-11-03", -10000, "spending"),
+        ("d2", "2026-11-04", -6000, "spending"),
+        ("d5", "2026-11-10", 2000, "spending"),  # Card refund reduces spending.
+        ("d6", "2026-11-12", -20000, "spending"),
+        ("d7", "2026-11-12", -700, "spending"),  # IOF.
+        ("d8", "2026-11-28", -500, "spending"),  # Fee without a card.
+        ("bt-7", "2026-12-04", -43200, "excluded"),  # Pays the December bill (D14).
+        ("bt-8", "2026-12-10", -8990, "spending"),
+        ("bt-9", "2026-12-15", 2000, "income"),
+        ("bt-10", "2026-12-20", 30000, "excluded"),  # CDB redemption is a transfer (D17).
+        ("d3", None, -3000, "spending"),  # Installments: no year printed, so no date.
+        ("d4", None, -3000, "spending"),
+    ]
+    by_id = {r["id"]: r for r in rows}
+    assert by_id["d3"]["raw_date"] == "01/10"
+    assert by_id["bt-7"]["treatment"] == "card_payment"
+    assert by_id["bt-7"]["card_statement_month"] == "2026-12"
+    assert (by_id["d7"]["source"], by_id["d7"]["card_kind"], by_id["d7"]["treatment"]) == (
+        "card", "iof", None)
+    assert (by_id["bt-8"]["source"], by_id["bt-8"]["cardholder"]) == ("bank", None)
+
+    expected = EXPECTED["combined_2026-12_with_card_bill"]
+    spending = -sum(r["amount_centavos"] for r in rows if r["effect"] == "spending")
+    income = sum(r["amount_centavos"] for r in rows if r["effect"] == "income")
+    assert (spending, income) == (expected["spending_centavos"], expected["income_centavos"])
+
+
+def test_combined_month_lists_only_the_available_source(client):
+    oct_ = client.get("/api/overview/2026-10").json()  # Card bill only.
+    assert oct_["transactions"] and {r["source"] for r in oct_["transactions"]} == {"card"}
+    nov = client.get("/api/overview/2026-11").json()  # The November bill needs review.
+    assert {r["source"] for r in nov["transactions"]} == {"bank"}
+    assert -sum(r["amount_centavos"] for r in nov["transactions"]
+                if r["effect"] == "spending") == nov["spending_centavos"]

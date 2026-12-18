@@ -56,6 +56,10 @@ Acceptance: history totals match unfiltered detail and never hide gaps as zeroes
 - Combined month: spending = card spending (due month) + bank expenses (posting month);
   income = bank income; net = income - spending. It shows which bills were paid that
   month and how many merchants still need review.
+- The combined month lists one timeline: the purchases of the bill due that month (by
+  purchase date, often the previous month) interleaved with the account rows posted that
+  month. Transfers and the bill payment are shown but marked as not counting, so the
+  bill is never counted twice; installments without a printed year are listed last.
 - Overlapping statements never duplicate rows (D19). Itaú FITIDs are the posting date
   plus a sequence in file order, so they change between exports; a row is instead the same
   row when its account, posting date, signed amount and memo match. Occurrences are

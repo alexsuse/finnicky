@@ -108,3 +108,6 @@ footer { font-size: 12px; color: #60726b; padding: 8px 0 20px; }
 .similar-merchants li { padding: 6px 0; border-bottom: 1px solid #edf0ea; }
 .similar-merchants .checkbox { display: flex; gap: 8px; align-items: flex-start; }
 .suggestion { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid #4f7a46; background: #f3f7f1; }
+.group-row th { text-align: left; background: #f6f8f4; font-size: 13px; color: #24332e; }
+.excluded-row td { color: #60726b; }
+.checkbox-label { flex-direction: row; align-items: center; align-self: flex-end; gap: 8px; }

@@ -4,6 +4,7 @@ import type { components } from '../../api/schema';
 import { BreakdownList } from '../../components/BreakdownList';
 import { money, monthLabel } from '../../components/format';
 import { formatDate, missingMonthMessage } from '../bank/labels';
+import { MonthTransactions } from './MonthTransactions';
 
 type CombinedMonth = components['schemas']['CombinedMonth'];
 
@@ -151,6 +152,9 @@ export function OverviewView({
           ))
         )}
       </section>
+
+      <MonthTransactions month={data.month} rows={data.transactions}
+        openCardMonth={openCardMonth} />
     </>
   );
 }
